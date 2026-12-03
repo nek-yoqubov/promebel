@@ -1,0 +1,1168 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>PRO MEBEL CRM — Опросы</title>
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#11131a">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="crm.css">
+<style>
+.qz-bar{display:flex;align-items:center;gap:10px;padding:0 16px 8px;flex-wrap:wrap}
+.qz-bar .upd{flex:1;min-width:120px;font-size:13px;color:var(--muted)}
+.qz-bar .upd.err{color:var(--late);font-weight:700}
+.qz-line{padding:0 16px 10px;font-size:13.5px;color:var(--muted)}
+
+/* ---------- рейтинг ---------- */
+.qz-rate tr.main-row{cursor:pointer}
+.qz-rate tr.main-row:hover td{background:var(--card)}
+.qz-rate .pl{font:800 16px 'Manrope';width:56px}
+.qz-rate .pts{font-weight:800;font-size:16px}
+.qz-rate td.ph{white-space:nowrap;color:var(--ink-2)}
+.qz-rate .num{font-variant-numeric:tabular-nums}
+.qz-rate tr.main-row.first td{background:color-mix(in srgb,var(--brand) 12%,transparent)}
+.qz-rate tr.first .pl,.qz-rate tr.first .pts{color:var(--brand)}
+.qz-nm{display:inline-flex;align-items:center;gap:6px;padding:0;border:none;background:none;color:inherit;
+  font:700 15px 'Manrope';text-align:left;cursor:pointer;word-break:break-word}
+.qz-nm svg{flex:none;color:var(--muted);transition:transform .15s}
+.qz-nm[aria-expanded="true"] svg{transform:rotate(180deg)}
+.qz-rate tr.qz-sub td{padding:4px 14px 14px;background:color-mix(in srgb,var(--card-2) 45%,transparent)}
+
+.qz-ans{padding:10px 0;border-bottom:1px dashed var(--line)}
+.qz-ans:last-child{border-bottom:0}
+.qz-ans .q{font-weight:700;font-size:14.5px;word-break:break-word}
+.qz-ans .a{margin-top:3px;font-size:14px;color:var(--ink-2);display:flex;gap:4px 12px;flex-wrap:wrap}
+.qz-ans .p{margin-top:3px;font-size:13px;color:var(--muted)}
+.qz-ok{color:var(--ok);font-weight:700}
+.qz-bad{color:var(--late);font-weight:700}
+.qz-mul{color:var(--warn);font-weight:700}
+
+/* ---------- список опросов ---------- */
+.qz-list{margin:0 16px 24px;border:1px solid var(--line);border-radius:var(--radius);background:var(--panel);overflow:hidden}
+.qz-poll{border-bottom:1px solid var(--line)}
+.qz-poll:last-child{border-bottom:0}
+.qz-open{display:block;width:100%;text-align:left;padding:14px 16px;border:none;background:none;color:inherit;font:inherit;cursor:pointer}
+.qz-open:hover{background:var(--card)}
+.qz-open .q{display:block;font:700 15.5px/1.35 'Manrope';word-break:break-word}
+.qz-open .m{display:flex;gap:4px 12px;flex-wrap:wrap;align-items:center;margin-top:7px;font-size:13.5px;color:var(--muted)}
+.qz-open .s{display:flex;gap:4px 14px;flex-wrap:wrap;margin-top:6px;font-size:14px;color:var(--ink-2)}
+.qz-open .s b{color:var(--ink)}
+.qz-err{display:block;margin-top:6px;font-size:13.5px;font-weight:700;color:var(--late);word-break:break-word}
+.qz-acts{display:flex;gap:8px;flex-wrap:wrap;padding:0 16px 14px}
+.qz-st{display:inline-flex;align-items:center;height:22px;padding:0 9px;border-radius:20px;font-size:12px;font-weight:700;white-space:nowrap}
+.qz-st.scheduled{background:color-mix(in srgb,var(--info) 16%,transparent);color:var(--info)}
+.qz-st.sending{background:color-mix(in srgb,var(--warn) 16%,transparent);color:var(--warn)}
+.qz-st.sent{background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok)}
+.qz-st.failed{background:color-mix(in srgb,var(--late) 14%,transparent);color:var(--late)}
+.qz-st.cancelled{background:var(--card-2);color:var(--muted)}
+.qz-tag{display:inline-flex;align-items:center;height:22px;padding:0 9px;border-radius:20px;font-size:12px;font-weight:600;
+  border:1px solid var(--line-2);color:var(--ink-2);white-space:nowrap}
+
+/* ---------- карточка опроса ---------- */
+.qz-card .q{font:800 18px/1.35 'Manrope';word-break:break-word;white-space:pre-wrap}
+.qz-card .m{display:flex;gap:6px 10px;flex-wrap:wrap;align-items:center;margin:10px 0 4px}
+.qz-card .qz-ans .q{font:700 14.5px/1.35 'Manrope'}
+.qz-card .kvs{font-size:14px;color:var(--ink-2);margin-top:8px;display:grid;gap:3px}
+.qz-card h3{font:700 15px 'Manrope';margin:20px 0 6px}
+.qz-warn{margin-top:12px;padding:10px 12px;border-radius:12px;font-size:14px;
+  background:color-mix(in srgb,var(--warn) 13%,transparent);color:var(--ink)}
+.qz-note{margin-top:12px;padding:10px 12px;border-radius:12px;font-size:14px;background:var(--card-2);color:var(--ink-2)}
+.qz-opt{padding:10px 12px;border:1px solid var(--line);border-radius:12px;margin-top:8px}
+.qz-opt.right{border-color:color-mix(in srgb,var(--ok) 55%,transparent);background:color-mix(in srgb,var(--ok) 9%,transparent)}
+.qz-opt .top{display:flex;gap:10px;align-items:flex-start;font-weight:600;font-size:15px}
+.qz-opt .top span{flex:1;min-width:0;word-break:break-word}
+.qz-opt .top i{font-style:normal;color:var(--ok);font-weight:700;font-size:13px;white-space:nowrap}
+.qz-opt .top b{font-variant-numeric:tabular-nums}
+.qz-opt .track{height:6px;border-radius:6px;background:var(--card-2);margin-top:8px;overflow:hidden}
+.qz-opt .track i{display:block;height:100%;background:var(--brand);border-radius:6px}
+.qz-opt.right .track i{background:var(--ok)}
+
+/* ---------- форма опроса ---------- */
+.qz-cnt{float:right;font-weight:600;color:var(--muted);font-variant-numeric:tabular-nums}
+.qz-cnt.over{color:var(--late)}
+.qz-row{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.qz-row input[type=text]{flex:1;min-width:0}
+.qz-row .ib{margin-right:-8px;color:var(--muted)}
+.qz-row .ib:hover{color:var(--late)}
+.qz-rad{flex:none;display:inline-flex;align-items:center;justify-content:center;width:var(--tap);height:var(--tap);cursor:pointer}
+.qz-rad input,.qz-pick input{appearance:none;-webkit-appearance:none;width:24px;height:24px;min-height:0;margin:0;padding:0;
+  border:2px solid var(--muted);border-radius:50%;background:none;cursor:pointer;flex:none}
+.qz-rad input:checked,.qz-pick input:checked{border-color:var(--ok);background:radial-gradient(circle,var(--ok) 0 45%,transparent 48%)}
+.qz-rad input:focus-visible,.qz-pick input:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.qz-row.right input[type=text]{border-color:color-mix(in srgb,var(--ok) 60%,transparent)}
+.qz-pick{display:flex;align-items:center;gap:12px;padding:10px 12px;border:1.5px solid var(--line);border-radius:12px;
+  margin-bottom:8px;cursor:pointer;font-weight:600;word-break:break-word}
+.qz-pick.on{border-color:var(--ok);background:color-mix(in srgb,var(--ok) 9%,transparent)}
+.qz-none{display:flex;align-items:center;gap:8px;cursor:pointer;font-size:14.5px;font-weight:600;color:var(--ink-2);min-height:var(--tap)}
+.qz-more{border:1px solid var(--line);border-radius:12px;margin-bottom:14px}
+.qz-more>summary{display:flex;align-items:center;gap:8px;min-height:46px;padding:0 14px;cursor:pointer;font-weight:700;font-size:14px;color:var(--ink-2);list-style:none}
+.qz-more>summary::-webkit-details-marker{display:none}
+.qz-more>summary svg{transition:transform .15s}
+.qz-more[open]>summary svg{transform:rotate(180deg)}
+.qz-more .in{padding:4px 14px 2px}
+
+/* превью «как в WhatsApp» */
+.qz-wa{max-width:360px;margin:4px auto 16px;padding:12px 14px 8px;border-radius:14px 14px 14px 4px;
+  background:color-mix(in srgb,var(--ok) 13%,var(--card));border:1px solid color-mix(in srgb,var(--ok) 25%,transparent)}
+.qz-wa .q{font:700 16px/1.35 'Manrope';word-break:break-word;white-space:pre-wrap}
+.qz-wa .h{font-size:13px;color:var(--ink-2);margin:4px 0 10px}
+.qz-wa .o{display:grid;grid-template-columns:22px 1fr auto;gap:4px 10px;align-items:start;margin-bottom:12px;font-size:15px}
+.qz-wa .o::before{content:'';width:18px;height:18px;border-radius:50%;border:2px solid var(--muted);margin-top:2px}
+.qz-wa .o span{word-break:break-word;min-width:0}
+.qz-wa .o b{font-weight:600;color:var(--ink-2)}
+.qz-wa .o i{grid-column:2/-1;height:6px;border-radius:6px;background:color-mix(in srgb,var(--ink) 10%,transparent)}
+.qz-wa .t{text-align:right;font-size:12px;color:var(--muted)}
+.qz-sum{display:grid;gap:8px;font-size:15px}
+.qz-sum div{display:flex;gap:10px}
+.qz-sum span{flex:none;width:130px;color:var(--muted)}
+.qz-sum b{flex:1;min-width:0;word-break:break-word}
+
+/* ---------- настройки ---------- */
+.qz-set .field{max-width:520px}
+.qz-set h3{font:700 15px 'Manrope';margin:22px 0 12px}
+.qz-set h3:first-child{margin-top:0}
+.qz-rules{white-space:pre-wrap;font-size:15px;line-height:1.55;padding:12px 14px;border-radius:12px;background:var(--card);border:1px solid var(--line);margin:8px 0 12px}
+
+@media (min-width:1024px){
+  .qz-bar,.qz-line{padding-left:24px;padding-right:24px}
+  .qz-list{margin-left:24px;margin-right:24px}
+}
+@media (max-width:760px){
+  /* участник рейтинга — компактная карточка: место, имя, баллы, ниже остальное */
+  .qz-rate tr.main-row{position:relative;display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 12px;padding-left:50px}
+  .qz-rate tr.main-row.first{background:color-mix(in srgb,var(--brand) 12%,var(--card));border-color:color-mix(in srgb,var(--brand) 45%,transparent)}
+  .qz-rate tr.main-row.first td,.qz-rate tr.main-row:hover td{background:none}
+  .qz-rate tr.main-row td{width:auto;padding:0;font-size:13px;gap:4px;color:var(--ink-2)}
+  .qz-rate tr.main-row td::before{width:auto;font-weight:600;font-size:13px}
+  .qz-rate tr.main-row td.pl,.qz-rate tr.main-row td.nm,.qz-rate tr.main-row td.pts{color:var(--ink);font-size:15.5px}
+  .qz-rate tr.main-row.first td.pl,.qz-rate tr.main-row.first td.pts{color:var(--brand)}
+  .qz-rate tr.main-row td.pl::before,.qz-rate tr.main-row td.nm::before,
+  .qz-rate tr.main-row td.ph::before{display:none}
+  .qz-rate tr.main-row td.pl{position:absolute;left:14px;top:12px;width:32px}
+  .qz-rate tr.main-row td.nm{order:2;flex:1 1 0;min-width:0}
+  .qz-rate tr.main-row td.pts{order:3;flex:none}
+  .qz-rate tr.main-row td.pts::before{display:none}
+  .qz-rate tr.main-row td.ph{order:4;flex:0 0 100%;padding:0 0 4px}
+  .qz-rate tr.main-row td.st{order:5}
+  .qz-rate tr.qz-sub{margin-top:-6px;background:none}
+  .qz-rate tr.qz-sub td{display:block;padding:0;background:none}
+  .qz-rate tr.qz-sub td::before{display:none}
+  .qz-sum span{width:104px}
+  .qz-bar{flex-wrap:nowrap}
+  .qz-bar .upd{min-width:0}
+  #reload{flex:none;width:44px;padding:0}
+  #reload span{display:none}
+}
+</style>
+</head>
+<body>
+<main class="main" id="main">
+  <div class="pagehead"><h1>Опросы</h1></div>
+
+  <div class="seg" id="seg">
+    <button class="on" data-t="rating">Рейтинг</button>
+    <button data-t="polls">Опросы</button>
+    <button data-t="members" hidden>Участники</button>
+    <button data-t="settings" hidden>Настройки</button>
+  </div>
+
+  <div class="qz-bar">
+    <span class="upd" id="updated"></span>
+    <button class="btn sm" id="newPoll" hidden></button>
+    <button class="btn ghost sm" id="copyTop" hidden></button>
+    <button class="btn ghost sm" id="reload"></button>
+  </div>
+
+  <!-- ---------- Рейтинг ---------- -->
+  <section id="paneRating">
+    <div class="period" id="period"></div>
+    <div class="qz-line" id="periodText"></div>
+    <div id="ratingBody"><div class="loading">Загрузка…</div></div>
+  </section>
+
+  <!-- ---------- Опросы ---------- -->
+  <section id="panePolls" hidden>
+    <div id="pollsBody"><div class="loading">Загрузка…</div></div>
+  </section>
+
+  <!-- ---------- Участники ---------- -->
+  <section id="paneMembers" hidden>
+    <div id="membersBody"><div class="loading">Загрузка…</div></div>
+  </section>
+
+  <!-- ---------- Настройки ---------- -->
+  <section id="paneSettings" hidden>
+    <div id="settingsBody"><div class="loading">Загрузка…</div></div>
+  </section>
+</main>
+
+<script src="supabase.min.js"></script>
+<script src="core.js"></script>
+<script>
+initTheme();
+const $ = id => document.getElementById(id);
+
+const QUIZ_ROLES = ['admin','hr','director'];
+const POLL_COLS = 'id,question,options,correct_option,weight,send_at,close_at,status,source,multiple_answers,sent_at,error,created_at';
+const ST_RU = { scheduled:'Запланирован', sending:'Отправляется', sent:'Отправлен', failed:'Ошибка', cancelled:'Отменён' };
+const PAGE = 30;                       // сколько опросов показываем за раз
+const REFRESH_MS = 60000;
+
+let TAB = 'rating';
+let POLLS = [], POLL_STAT = {}, SHOWN = PAGE;
+let MEMBERS = [], MEMBER_BY = {};
+let RATING = [], RES_BY_VOTER = null, OPEN_VOTER = null;
+let PERIOD = 'week', P_FROM = '', P_TO = '';   // дни по Душанбе, оба включительно
+let SETTINGS = null, SETTINGS_LOADED = false;
+let LOAD_SEQ = 0, LAST_LOAD = 0;
+
+/* Права держит база. «Смотреть как» показывает вкладки сотрудника, но кнопок не даёт. */
+const quizFull = () => ['admin','hr'].includes(ME.role);
+const quizEdit = () => quizFull() && !IS_PREVIEW;
+
+(async () => {
+  if(!await requireAuth()) return;
+  if(!QUIZ_ROLES.includes(ME.role)){ location.replace('index.html'); return; }
+
+  await renderShell({ title:'Опросы', tab:'quiz' });
+
+  if(quizFull()) document.querySelectorAll('#seg [hidden]').forEach(b => b.hidden = false);
+  $('reload').innerHTML = icon('repeat') + '<span>Обновить</span>';
+  $('reload').setAttribute('aria-label', 'Обновить');
+  $('newPoll').innerHTML = icon('plus') + 'Новый опрос';
+  $('copyTop').innerHTML = icon('list') + 'Скопировать топ-10';
+  $('reload').onclick = () => refresh(true);
+  $('newPoll').onclick = () => pollForm(null);
+  $('copyTop').onclick = copyTop;
+  document.querySelectorAll('#seg button').forEach(b => b.onclick = () => showTab(b.dataset.t));
+
+  setPeriod('week');
+  showTab('rating');
+
+  setInterval(autoRefresh, REFRESH_MS);
+  document.addEventListener('visibilitychange', () => {
+    if(!document.hidden && Date.now() - LAST_LOAD > REFRESH_MS) autoRefresh();
+  });
+})();
+
+/* ============================================================
+   ВКЛАДКИ И ОБНОВЛЕНИЕ
+   ============================================================ */
+const LOADERS = { rating: loadRating, polls: loadPolls, members: loadMembers, settings: loadSettings };
+
+function showTab(t){
+  TAB = t;
+  document.querySelectorAll('#seg button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
+  $('paneRating').hidden = t !== 'rating';
+  $('panePolls').hidden = t !== 'polls';
+  $('paneMembers').hidden = t !== 'members';
+  $('paneSettings').hidden = t !== 'settings';
+  $('newPoll').hidden = !(t === 'polls' && quizEdit());
+  $('copyTop').hidden = !(t === 'rating' && RATING.length);
+  if(t === 'settings' && setDirty()) return;        // не затираем начатую правку
+  refresh();
+}
+
+/* Загрузка открытой вкладки. Ответ на устаревший запрос (сменили вкладку или период) выбрасываем. */
+async function refresh(byHand){
+  if(byHand && TAB === 'settings' && setDirty()) return toast('Сначала сохраните или отмените правки');
+  const seq = ++LOAD_SEQ, tab = TAB;
+  const b = $('reload');
+  b.disabled = true;
+  let err = '';
+  try{ err = await LOADERS[tab](() => seq === LOAD_SEQ) || ''; }
+  catch(e){ err = errText(e); }
+  if(seq !== LOAD_SEQ) return;
+  b.disabled = false;
+  LAST_LOAD = Date.now();
+  $('updated').className = 'upd' + (err ? ' err' : '');
+  $('updated').textContent = err ? 'Не обновилось: ' + err : 'Обновлено в ' + hmTz(new Date().toISOString());
+  if(!err && $('qzCard')) fillCard(Number($('qzCard').dataset.id));
+}
+
+/* Раз в минуту: не мешаем открытой форме и незаконченной правке настроек. */
+function autoRefresh(){
+  if(document.hidden) return;
+  if($('crmModal') && !$('qzCard')) return;
+  if(TAB === 'settings' && (setDirty() || $('paneSettings').contains(document.activeElement))) return;
+  refresh();
+}
+
+/* База отдаёт не больше 1000 строк за раз — забираем страницами. */
+async function fetchAll(make){
+  const out = [];
+  for(let from = 0; ; from += 1000){
+    const { data, error } = await make().range(from, from + 999);
+    if(error) return { error };
+    out.push(...(data || []));
+    if(!data || data.length < 1000) return { data: out };
+  }
+}
+const readPolls = () => fetchAll(() => sb.from('quiz_polls').select(POLL_COLS).order('id', { ascending:false }));
+const readMembers = () => fetchAll(() => sb.from('quiz_members')
+  .select('voter,wa_name,contact_name,display_name,excluded,last_seen').order('voter'));
+const readResults = (from, to) => fetchAll(() => sb.rpc('quiz_results', { p_from: from, p_to: to })
+  .order('poll_id', { ascending:false }).order('voter'));
+
+function setPolls(list){
+  const at = p => new Date(p.sent_at || p.send_at || p.created_at).getTime();
+  POLLS = list.slice().sort((a, b) => at(b) - at(a) || b.id - a.id);
+}
+function setMembers(list){
+  MEMBERS = list.slice().sort((a, b) => new Date(b.last_seen) - new Date(a.last_seen));
+  MEMBER_BY = {};
+  MEMBERS.forEach(m => MEMBER_BY[m.voter] = m);
+}
+const pollById = id => POLLS.find(p => p.id === id);
+const failHTML = e => '<div class="empty">' + esc(errText(e)) + '</div>';
+
+/* ============================================================
+   ФОРМАТЫ: время по Душанбе, баллы, имена
+   ============================================================ */
+function hmTz(iso){ const t = tzHM(iso); return p2(t.h) + ':' + p2(t.m); }
+function dtTz(iso){ return iso ? fmtDateOnly(tzYmd(new Date(iso))) + ' ' + hmTz(iso) : '—'; }
+function fmtN(v){
+  return (Number(v) || 0).toLocaleString('ru-RU', { maximumFractionDigits: 2 }).replace(/ /g, ' ');
+}
+function ballWord(v){
+  const n = Number(v) || 0;
+  return Number.isInteger(n) ? plural(n, 'балл', 'балла', 'баллов') : 'балла';
+}
+function pts(v){ return fmtN(v) + ' ' + ballWord(v); }
+function fmtDur(sec){
+  const s = Math.max(0, Math.round(Number(sec) || 0));
+  if(s < 60) return s + ' сек';
+  const m = Math.floor(s / 60);
+  if(m < 60) return m + ' мин' + (s % 60 ? ' ' + (s % 60) + ' сек' : '');
+  const h = Math.floor(m / 60);
+  if(h < 24) return h + ' ч' + (m % 60 ? ' ' + (m % 60) + ' мин' : '');
+  return Math.floor(h / 24) + ' дн' + (h % 24 ? ' ' + (h % 24) + ' ч' : '');
+}
+/* WhatsApp иногда прячет номер и даёт внутренний код вида 1234@lid — номером его не показываем. */
+const isLid = voter => /@lid$/i.test(voter || '');
+const rawPhone = voter => '+' + String(voter || '').split('@')[0];
+function phoneText(voter){ return isLid(voter) ? 'Номер скрыт' : fmtPhone(rawPhone(voter)); }
+function memberName(voter){
+  const m = MEMBER_BY[voter] || {};
+  return m.display_name || m.contact_name || m.wa_name || phoneText(voter);
+}
+/* имя из quiz_rating: если имени нет, база ставит вместо него номер */
+function ratingName(r){ return r.name === r.phone && isLid(r.voter) ? 'Номер скрыт' : r.name; }
+
+function optText(p, n){ return p && p.options[n - 1] !== undefined ? p.options[n - 1] : '№ ' + n; }
+function verdictHTML(r){
+  if(r.state === 'multi') return '<span class="qz-mul">Несколько вариантов, не засчитан</span>';
+  if(r.is_correct === true) return '<span class="qz-ok">Верно</span>';
+  if(r.is_correct === false) return '<span class="qz-bad">Неверно</span>';
+  return '<span>Без правильного ответа</span>';
+}
+
+async function copyText(text, okMsg){
+  let ok = false;
+  try{
+    if(navigator.clipboard && window.isSecureContext){ await navigator.clipboard.writeText(text); ok = true; }
+  }catch(e){}
+  if(!ok){
+    const t = document.createElement('textarea');
+    t.value = text; t.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+    document.body.appendChild(t); t.select();
+    try{ ok = document.execCommand('copy'); }catch(e){}
+    t.remove();
+  }
+  if(ok) return toast(okMsg);
+  modalOpen({ title:'Скопируйте текст', sheet:true,
+    bodyHTML:'<textarea rows="10" readonly>' + esc(text) + '</textarea>' });
+}
+
+/* ============================================================
+   1. РЕЙТИНГ
+   ============================================================ */
+const PERIODS = [['week','Эта неделя'], ['prev','Прошлая неделя'], ['month','Этот месяц'], ['custom','Свои даты']];
+
+function setPeriod(key, from, to){
+  PERIOD = key;
+  const mon = tzWeekStart();
+  if(key === 'week'){ P_FROM = mon; P_TO = tzShift(mon, 6); }
+  else if(key === 'prev'){ P_FROM = tzShift(mon, -7); P_TO = tzShift(mon, -1); }
+  else if(key === 'month'){
+    P_FROM = tzMonthStart();
+    P_TO = tzShift(tzMonthStart(tzShift(P_FROM, 31)), -1);
+  }
+  else { P_FROM = from; P_TO = to; }
+  OPEN_VOTER = null;
+  $('period').innerHTML = PERIODS.map(([k, l]) =>
+    '<button class="chip' + (k === PERIOD ? ' on' : '') + '" data-p="' + k + '">' + l + '</button>').join('');
+  $('period').querySelectorAll('[data-p]').forEach(b => b.onclick = () => {
+    if(b.dataset.p === 'custom') return askPeriod();
+    setPeriod(b.dataset.p); reloadRating();
+  });
+  $('periodText').textContent = fmtDateOnly(P_FROM) + (P_FROM === P_TO ? '' : ' — ' + fmtDateOnly(P_TO));
+}
+function reloadRating(){
+  $('ratingBody').innerHTML = '<div class="loading">Загрузка…</div>';
+  $('copyTop').hidden = true;
+  refresh();
+}
+function askPeriod(){
+  modalOpen({
+    title:'Свои даты', sheet:true, saveLabel:'Показать',
+    bodyHTML:'<div class="row2">' +
+      '<div class="field"><label class="field-label" for="cFrom">С</label><input id="cFrom" type="date" value="' + esc(P_FROM) + '"></div>' +
+      '<div class="field"><label class="field-label" for="cTo">По</label><input id="cTo" type="date" value="' + esc(P_TO) + '"></div></div>',
+    onSave: () => {
+      const a = $('cFrom').value, b = $('cTo').value;
+      if(!a || !b) return modalMsg('Укажите обе даты');
+      if(a > b) return modalMsg('Начало позже конца');
+      modalClose(); setPeriod('custom', a, b); reloadRating();
+    }
+  });
+}
+/* границы для RPC: p_to не включается, поэтому берём начало следующего дня */
+const periodFrom = () => tzAt(P_FROM, 0, 0);
+const periodTo = () => tzAt(tzShift(P_TO, 1), 0, 0);
+
+async function loadRating(live){
+  const from = periodFrom(), to = periodTo(), open = OPEN_VOTER;
+  const [r, p, res] = await Promise.all([
+    fetchAll(() => sb.rpc('quiz_rating', { p_from: from, p_to: to }).order('place').order('voter')),
+    readPolls(),
+    open ? readResults(from, to) : Promise.resolve(null)
+  ]);
+  if(!live()) return;
+  const err = r.error || p.error || (res && res.error);
+  if(err){
+    if(!RATING.length) $('ratingBody').innerHTML = failHTML(err);
+    return errText(err);
+  }
+  RATING = r.data;
+  setPolls(p.data);
+  RES_BY_VOTER = res ? groupByVoter(res.data) : null;
+  if(OPEN_VOTER && !RES_BY_VOTER) OPEN_VOTER = null;
+  paintRating();
+}
+function groupByVoter(rows){
+  const m = {};
+  rows.forEach(r => (m[r.voter] = m[r.voter] || []).push(r));
+  return m;
+}
+function paintRating(){
+  $('copyTop').hidden = TAB !== 'rating' || !RATING.length;
+  if(!RATING.length){
+    const a = Date.parse(periodFrom()), b = Date.parse(periodTo());
+    const had = POLLS.some(p => p.status === 'sent' && Date.parse(p.sent_at) >= a && Date.parse(p.sent_at) < b);
+    $('ratingBody').innerHTML = '<div class="empty">' +
+      (had ? 'Опросы были, но пока никто не ответил' : 'За этот период опросов не было') + '</div>';
+    return;
+  }
+  $('ratingBody').innerHTML = '<div class="panel" style="padding:8px 0"><table class="tbl qz-rate"><thead><tr>' +
+    '<th>Место</th><th>Имя</th><th>Номер</th><th>Баллы</th><th>Правильных</th><th>Неправильных</th>' +
+    '<th>Несколько вариантов</th><th>Опросов за период</th></tr></thead><tbody>' +
+    RATING.map(ratingRowHTML).join('') + '</tbody></table></div>';
+  $('ratingBody').querySelectorAll('tr.main-row').forEach(tr => tr.onclick = () => {
+    if(String(window.getSelection())) return;       // выделяют номер — не раскрываем
+    toggleVoter(RATING[Number(tr.dataset.i)].voter);
+  });
+}
+function ratingRowHTML(r, i){
+  const open = r.voter === OPEN_VOTER, scored = Number(r.polls_scored) || 0;
+  return '<tr class="main-row' + (Number(r.place) === 1 ? ' first' : '') + '" data-i="' + i + '">' +
+    '<td class="pl num" data-label="Место">' + esc(r.place) + '</td>' +
+    '<td class="nm" data-label="Имя"><button class="qz-nm" aria-expanded="' + open + '">' +
+      '<span>' + esc(ratingName(r)) + '</span>' + icon('down') + '</button></td>' +
+    '<td class="ph num" data-label="Номер">' + esc(phoneText(r.voter)) + '</td>' +
+    '<td class="pts num" data-label="Баллы">' + esc(fmtN(r.total)) + '</td>' +
+    '<td class="st num" data-label="Правильных">' + esc(r.correct) + ' из ' + scored + '</td>' +
+    '<td class="st num" data-label="Неправильных">' + esc(r.wrong) + '</td>' +
+    '<td class="st num" data-label="Несколько вариантов">' + esc(r.multi) + '</td>' +
+    '<td class="st num" data-label="Опросов за период">' + esc(r.polls) + '</td></tr>' +
+    (open ? '<tr class="qz-sub"><td colspan="8">' + voterHTML(r.voter) + '</td></tr>' : '');
+}
+async function toggleVoter(voter){
+  if(OPEN_VOTER === voter){ OPEN_VOTER = null; return paintRating(); }
+  OPEN_VOTER = voter;
+  paintRating();
+  if(RES_BY_VOTER) return;
+  const from = periodFrom(), to = periodTo();
+  const { data, error } = await readResults(from, to);
+  if(from !== periodFrom() || to !== periodTo()) return;      // период уже сменили
+  if(error){ OPEN_VOTER = null; paintRating(); return toast(errText(error)); }
+  RES_BY_VOTER = groupByVoter(data);
+  paintRating();
+}
+function voterHTML(voter){
+  if(!RES_BY_VOTER) return '<div class="loading" style="padding:14px 0">Загрузка…</div>';
+  const rows = (RES_BY_VOTER[voter] || []).slice().sort((a, b) => new Date(b.answered_at) - new Date(a.answered_at));
+  if(!rows.length) return '<div class="qz-ans">Ответов нет</div>';
+  return rows.map(r => {
+    const p = pollById(r.poll_id);
+    return '<div class="qz-ans"><div class="q">' + esc(p ? p.question : 'Опрос № ' + r.poll_id) + '</div>' +
+      '<div class="a"><span>Ответ: <b>' + esc((r.selected || []).map(n => optText(p, n)).join('; ')) + '</b></span>' +
+        verdictHTML(r) + '<span>через ' + esc(fmtDur(r.seconds)) + '</span></div>' +
+      '<div class="p">' + esc(pts(r.total)) + ': основа ' + esc(fmtN(r.base)) + ', скорость ' + esc(fmtN(r.speed)) +
+        ', серия ' + esc(fmtN(r.streak)) + '</div></div>';
+  }).join('');
+}
+function topText(){
+  return RATING.slice(0, 10).map(r => r.place + '. ' + ratingName(r) + ' — ' + pts(r.total) +
+    ' (' + r.correct + ' из ' + (Number(r.polls_scored) || 0) + ')').join('\n');
+}
+function copyTop(){ copyText(topText(), 'Топ-10 скопирован'); }
+
+/* ============================================================
+   2. ОПРОСЫ
+   ============================================================ */
+async function loadPolls(live){
+  const p = await readPolls();
+  if(!live()) return;
+  if(p.error){
+    if(!POLLS.length) $('pollsBody').innerHTML = failHTML(p.error);
+    return errText(p.error);
+  }
+  setPolls(p.data);
+  const err = await loadStats(live);
+  if(!live()) return;
+  paintPolls();
+  return err;
+}
+/* Сколько ответили — только по показанным опросам: одним запросом за их отрезок времени. */
+async function loadStats(live){
+  const sent = POLLS.slice(0, SHOWN).filter(p => p.status === 'sent' && p.sent_at);
+  if(!sent.length){ POLL_STAT = {}; return; }
+  const times = sent.map(p => Date.parse(p.sent_at));
+  const { data, error } = await readResults(
+    new Date(Math.min(...times)).toISOString(), new Date(Math.max(...times) + 1000).toISOString());
+  if(!live()) return;
+  if(error) return errText(error);
+  POLL_STAT = {};
+  sent.forEach(p => POLL_STAT[p.id] = { all:0, ok:0, multi:0 });
+  data.forEach(r => {
+    const s = POLL_STAT[r.poll_id];
+    if(!s) return;
+    s.all++;
+    if(r.is_correct === true) s.ok++;
+    if(r.state === 'multi') s.multi++;
+  });
+}
+function paintPolls(){
+  if(!POLLS.length){
+    $('pollsBody').innerHTML = '<div class="empty">Опросов пока нет' +
+      (quizEdit() ? '. Создайте первый кнопкой «Новый опрос»' : '') + '</div>';
+    return;
+  }
+  $('pollsBody').innerHTML = '<div class="qz-list">' + POLLS.slice(0, SHOWN).map(pollRowHTML).join('') + '</div>' +
+    (POLLS.length > SHOWN ? '<div style="padding:0 16px 24px;text-align:center"><button class="btn ghost" id="morePolls">Показать ещё</button></div>' : '');
+  $('pollsBody').querySelectorAll('[data-open]').forEach(b => b.onclick = () => openCard(Number(b.dataset.open)));
+  wireActs($('pollsBody'));
+  if($('morePolls')) $('morePolls').onclick = () => { SHOWN += PAGE; $('morePolls').disabled = true; refresh(); };
+}
+const needsAnswer = p => p.source === 'manual' && p.status === 'sent' && !p.correct_option;
+
+function timesText(p){
+  const out = [];
+  if(p.send_at) out.push((p.status === 'scheduled' ? 'Уйдёт ' : 'План: ') + dtTz(p.send_at));
+  if(p.sent_at) out.push('Отправлен ' + dtTz(p.sent_at));
+  if(!out.length) out.push('Создан ' + dtTz(p.created_at));
+  return out;
+}
+function pollRowHTML(p){
+  const s = POLL_STAT[p.id];
+  let stat = '';
+  if(p.status === 'sent' && s){
+    stat = '<span class="s"><span>Ответили: <b>' + s.all + '</b></span>' +
+      '<span>Верно: <b>' + (p.correct_option ? s.ok : '—') + '</b></span>' +
+      '<span>Выбрали несколько: <b>' + s.multi + '</b></span></span>';
+  } else if(p.status === 'cancelled'){
+    stat = '<span class="s">Опрос отменён, ответы не считаются</span>';
+  }
+  let acts = '';
+  if(quizEdit()){
+    if(needsAnswer(p)) acts = '<button class="btn sm" data-sent="' + p.id + '">' + icon('check') + 'Указать правильный ответ</button>';
+    else if(p.status === 'failed') acts = '<button class="btn sm" data-again="' + p.id + '">' + icon('repeat') + 'Назначить заново</button>';
+  }
+  return '<div class="qz-poll"><button class="qz-open" data-open="' + p.id + '">' +
+      '<span class="q">' + esc(p.question) + '</span>' +
+      '<span class="m"><span class="qz-st ' + esc(p.status) + '">' + esc(ST_RU[p.status] || p.status) + '</span>' +
+        (p.source === 'manual' ? '<span class="qz-tag">создан в WhatsApp</span>' : '') +
+        timesText(p).map(t => '<span>' + esc(t) + '</span>').join('') + '</span>' + stat +
+      (p.status === 'failed' && p.error ? '<span class="qz-err">' + esc(p.error) + '</span>' : '') +
+    '</button>' + (acts ? '<div class="qz-acts">' + acts + '</div>' : '') + '</div>';
+}
+function wireActs(root){
+  root.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => pollForm(pollById(Number(b.dataset.edit))));
+  root.querySelectorAll('[data-again]').forEach(b => b.onclick = () => pollForm(pollById(Number(b.dataset.again))));
+  root.querySelectorAll('[data-sent]').forEach(b => b.onclick = () => sentForm(pollById(Number(b.dataset.sent))));
+  root.querySelectorAll('[data-cancel]').forEach(b => b.onclick = () => askCancel(pollById(Number(b.dataset.cancel))));
+  root.querySelectorAll('[data-back]').forEach(b => b.onclick = () => setCancelled(Number(b.dataset.back), false));
+}
+
+/* ---------- карточка ---------- */
+function openCard(id){
+  const p = pollById(id);
+  if(!p) return;
+  modalOpen({ title:'Опрос', sheet:true, wide:true,
+    bodyHTML:'<div class="qz-card" id="qzCard" data-id="' + id + '"><div class="loading">Загрузка…</div></div>' });
+  fillCard(id);
+}
+async function fillCard(id){
+  const p = pollById(id);
+  if(!p) return;
+  let opts = null, res = [], err = null;
+  if(p.status === 'sent' && p.sent_at){
+    const [o, r, m] = await Promise.all([
+      sb.rpc('quiz_poll_options', { p_poll: id }),
+      readResults(new Date(Date.parse(p.sent_at)).toISOString(), new Date(Date.parse(p.sent_at) + 1000).toISOString()),
+      readMembers()
+    ]);
+    err = o.error || r.error || m.error;
+    if(!err){
+      opts = (o.data || []).slice().sort((a, b) => a.option_no - b.option_no);
+      res = r.data.filter(x => x.poll_id === id);
+      setMembers(m.data);
+    }
+  }
+  const card = $('qzCard');
+  if(!card || Number(card.dataset.id) !== id) return;      // карточку уже закрыли
+  if(err){ card.innerHTML = failHTML(err); return; }
+  card.innerHTML = cardHTML(p, opts, res);
+  wireActs(card);
+}
+function cardHTML(p, opts, res){
+  const w = Number(p.weight);
+  const kvs = timesText(p);
+  if(p.close_at) kvs.push('Ответы принимаются до ' + dtTz(p.close_at));
+  if(w !== 1) kvs.push('Вес: ' + fmtN(w));
+  let h = '<div class="q">' + esc(p.question.trim()) + '</div>' +
+    '<div class="m"><span class="qz-st ' + esc(p.status) + '">' + esc(ST_RU[p.status] || p.status) + '</span>' +
+      (p.source === 'manual' ? '<span class="qz-tag">создан в WhatsApp</span>' : '') + '</div>' +
+    '<div class="kvs">' + kvs.map(t => '<div>' + esc(t) + '</div>').join('') + '</div>';
+  if(p.error) h += '<div class="qz-err">' + esc(p.error) + '</div>';
+  if(p.multiple_answers) h += '<div class="qz-warn">В опросе разрешено несколько ответов. Засчитывается только тот, кто выбрал ровно один вариант</div>';
+  if(p.status === 'cancelled') h += '<div class="qz-note">Опрос отменён, ответы не считаются</div>';
+
+  h += actsHTML(p);
+
+  h += '<h3>Варианты</h3>';
+  const list = opts || p.options.map((t, i) => ({ option_no:i + 1, option_text:t, votes:null, is_correct:p.correct_option === i + 1 }));
+  h += list.map(o => {
+    const n = o.votes === null ? null : Number(o.votes);
+    const pct = n && res.length ? Math.round(n * 100 / res.length) : 0;
+    return '<div class="qz-opt' + (o.is_correct ? ' right' : '') + '"><div class="top"><span>' + esc(o.option_text) + '</span>' +
+      (o.is_correct ? '<i>верный</i>' : '') + (n === null ? '' : '<b>' + n + '</b>') + '</div>' +
+      (n === null ? '' : '<div class="track"><i style="width:' + pct + '%"></i></div>') + '</div>';
+  }).join('');
+  if(!p.correct_option) h += '<div class="hint">Правильный ответ не указан</div>';
+
+  if(opts){
+    const multi = res.filter(r => r.state === 'multi').length;
+    h += '<h3>Ответили: ' + res.length + (multi ? ', из них несколько вариантов выбрали: ' + multi : '') + '</h3>';
+    h += res.length
+      ? res.slice().sort((a, b) => new Date(a.answered_at) - new Date(b.answered_at)).map(r =>
+          '<div class="qz-ans"><div class="q">' + esc(memberName(r.voter)) + '</div>' +
+          '<div class="a"><span>Ответ: <b>' + esc((r.selected || []).map(n => optText(p, n)).join('; ')) + '</b></span>' +
+          verdictHTML(r) + '<span>через ' + esc(fmtDur(r.seconds)) + '</span></div></div>').join('')
+      : '<div class="sub">Пока никто не ответил</div>';
+  }
+  return h;
+}
+function actsHTML(p){
+  if(!quizEdit()) return '';
+  let b = '';
+  const cancel = '<button class="btn ghost sm" data-cancel="' + p.id + '" style="color:var(--late)">' + icon('ban') + 'Отменить</button>';
+  if(p.status === 'scheduled')
+    b = '<button class="btn sm" data-edit="' + p.id + '">' + icon('edit') + 'Изменить</button>' + cancel;
+  else if(p.status === 'sent')
+    b = (needsAnswer(p)
+      ? '<button class="btn sm" data-sent="' + p.id + '">' + icon('check') + 'Указать правильный ответ</button>'
+      : '<button class="btn ghost sm" data-sent="' + p.id + '">' + icon('edit') + 'Изменить</button>') + cancel;
+  else if(p.status === 'failed')
+    b = '<button class="btn sm" data-again="' + p.id + '">' + icon('repeat') + 'Назначить заново</button>' + cancel;
+  else if(p.status === 'cancelled' && p.sent_at)
+    b = '<button class="btn sm" data-back="' + p.id + '">' + icon('back') + 'Вернуть</button>';
+  return b ? '<div class="btn-row" style="margin-top:14px">' + b + '</div>' : '';
+}
+
+function askCancel(p){
+  if(!p) return;
+  const text = p.status === 'sent'
+    ? 'Опрос пропадёт из рейтинга, баллы за него снимутся. В группе WhatsApp он останется. Потом его можно вернуть.'
+    : 'Опрос не уйдёт в группу. Вернуть его будет нельзя, только создать новый.';
+  confirmBox('Отменить опрос?', text, 'Отменить опрос', () => setCancelled(p.id, true));
+}
+async function setCancelled(id, on){
+  const { error } = await sb.rpc('quiz_poll_cancel', { p_id: id, p_cancel: on });
+  if(error){ showError(errText(error)); refresh(); return; }
+  toast(on ? 'Опрос отменён' : 'Опрос возвращён');
+  refresh();
+}
+/* Текст ошибки базы — окном: тост исчезает раньше, чем его успеют прочитать */
+function showError(text){
+  if(!text) return;                    // «Режим просмотра» errText уже показал сам
+  modalOpen({ title:'Не получилось', sheet:true, bodyHTML:'<div class="text-block">' + esc(text) + '</div>' });
+}
+
+/* ============================================================
+   ФОРМА ОПРОСА: шаг 1 — поля, шаг 2 — превью
+   ============================================================ */
+let D = null;                          // черновик открытой формы
+
+/* ближайший целый час по Душанбе */
+function nextHour(){
+  const w = new Date(tzWallMs(new Date()));
+  w.setUTCHours(w.getUTCHours() + 1, 0, 0, 0);
+  return { day: w.toISOString().slice(0, 10), time: p2(w.getUTCHours()) + ':00' };
+}
+function splitTz(iso){
+  return iso ? { day: tzYmd(new Date(iso)), time: hmTz(iso) } : { day:'', time:'' };
+}
+function joinTz(day, time){
+  if(!day || !time) return null;
+  const t = time.split(':');
+  return tzAt(day, Number(t[0]), Number(t[1]));
+}
+/* поле не трогали — шлём исходное время без потери секунд */
+function keepIso(orig, day, time){
+  const o = splitTz(orig);
+  return orig && o.day === day && o.time === time ? orig : joinTz(day, time);
+}
+const charLen = s => [...String(s)].length;
+
+function pollForm(p){
+  const again = !!p && p.status === 'failed';
+  const send = !p || again ? nextHour() : splitTz(p.send_at);
+  let close = splitTz(p && p.close_at);
+  if(close.day && joinTz(close.day, close.time) <= joinTz(send.day, send.time)) close = { day:'', time:'' };
+  D = {
+    id: p ? p.id : null, status: p ? p.status : null,
+    title: !p ? 'Новый опрос' : again ? 'Назначить заново' : 'Изменить опрос',
+    question: p ? p.question : '',
+    options: p ? p.options.slice() : ['', '', ''],
+    correct: p ? (p.correct_option ? p.correct_option - 1 : 'none') : null,   // null = ещё не выбрали
+    day: send.day, time: send.time, sendIso: p && !again ? p.send_at : null,
+    closeDay: close.day, closeTime: close.time, closeIso: p ? p.close_at : null,
+    weight: p ? Number(p.weight) : 1
+  };
+  stepForm();
+}
+function stepForm(){
+  const more = !!D.closeDay || D.weight !== 1;
+  const el = modalOpen({
+    title: D.title, sheet:true, wide:true,
+    bodyHTML:
+      '<div class="field"><label class="field-label" for="fQ">Вопрос <span class="qz-cnt" id="fQn"></span></label>' +
+        '<textarea id="fQ" rows="3">' + esc(D.question) + '</textarea></div>' +
+      '<div class="field"><label class="field-label">Варианты. Кружком отметьте правильный</label>' +
+        '<div id="fOpts"></div>' +
+        '<button class="btn ghost sm" id="fAdd">' + icon('plus') + 'Добавить вариант</button>' +
+        '<label class="qz-none"><span class="qz-rad"><input type="radio" name="fRight" value="none"' +
+          (D.correct === 'none' ? ' checked' : '') + '></span>Без правильного ответа</label></div>' +
+      '<div class="row2">' +
+        '<div class="field"><label class="field-label" for="fDay">День отправки</label><input id="fDay" type="date" value="' + esc(D.day) + '"></div>' +
+        '<div class="field"><label class="field-label" for="fTime">Время по Душанбе</label><input id="fTime" type="time" value="' + esc(D.time) + '"></div></div>' +
+      moreHTML(more) +
+      formButtons('Посмотреть, как будет', 'Отмена')
+  });
+  el.onclick = null;                   // случайный тап мимо окна не должен терять набранное
+  const q = $('fQ');
+  const cnt = () => {
+    const n = charLen(q.value.trim());
+    $('fQn').textContent = n + ' / 255';
+    $('fQn').classList.toggle('over', n > 255);
+  };
+  q.oninput = cnt; cnt();
+  paintOpts();
+  wireMore();
+  document.querySelector('input[name="fRight"][value="none"]').onchange = () => { D.correct = 'none'; markRight(); };
+  $('fAdd').onclick = () => {
+    readOpts(); D.options.push(''); paintOpts();
+    const inp = $('fOpts').querySelectorAll('input[type=text]');
+    inp[inp.length - 1].focus();
+  };
+  $('crmCancel').onclick = modalClose;
+  $('crmSave').onclick = () => { readForm(); const e = checkForm(); if(e) return modalMsg(e); stepPreview(); };
+  if(!D.question) q.focus();
+}
+function formButtons(ok, no){
+  return '<div class="btn-row" style="margin-top:16px"><button class="btn" id="crmSave" style="flex:1">' + esc(ok) + '</button>' +
+    '<button class="btn ghost" id="crmCancel">' + esc(no) + '</button></div><div class="msg err" id="crmMsg"></div>';
+}
+function moreHTML(open){
+  const kind = D.weight === 1 ? '1' : D.weight === 2 ? '2' : 'own';
+  return '<details class="qz-more"' + (open ? ' open' : '') + '><summary>' + icon('down') + 'Дополнительно</summary><div class="in">' +
+    '<div class="row2"><div class="field"><label class="field-label" for="fCDay">Принимать ответы до: день</label><input id="fCDay" type="date" value="' + esc(D.closeDay) + '"></div>' +
+      '<div class="field"><label class="field-label" for="fCTime">Время по Душанбе</label><input id="fCTime" type="time" value="' + esc(D.closeTime) + '"></div></div>' +
+    '<div class="hint" style="margin:-6px 0 14px">Пусто — как в общих настройках</div>' +
+    '<div class="row2"><div class="field"><label class="field-label" for="fW">Вес опроса</label><select id="fW">' +
+        [['1','Обычный (1)'], ['2','Двойной (2)'], ['own','Своё число']].map(([v, l]) =>
+          '<option value="' + v + '"' + (v === kind ? ' selected' : '') + '>' + l + '</option>').join('') + '</select></div>' +
+      '<div class="field" id="fWBox"><label class="field-label" for="fWOwn">Число от 0 до 10</label>' +
+        '<input id="fWOwn" class="num" type="number" min="0" max="10" step="any" inputmode="decimal" value="' + esc(D.weight) + '"></div></div>' +
+    '</div></details>';
+}
+function wireMore(){
+  const show = () => { $('fWBox').hidden = $('fW').value !== 'own'; };
+  $('fW').onchange = show; show();
+}
+function paintOpts(){
+  $('fOpts').innerHTML = D.options.map((t, i) =>
+    '<div class="qz-row" data-i="' + i + '">' +
+      '<label class="qz-rad" title="Правильный ответ"><input type="radio" name="fRight" value="' + i + '"' +
+        (D.correct === i ? ' checked' : '') + ' aria-label="Правильный: вариант ' + (i + 1) + '"></label>' +
+      '<input type="text" value="' + esc(t) + '" placeholder="Вариант ' + (i + 1) + '" aria-label="Вариант ' + (i + 1) + '">' +
+      (D.options.length > 2 ? '<button class="ib" data-rm="' + i + '" aria-label="Убрать вариант ' + (i + 1) + '">' + icon('trash') + '</button>' : '') +
+    '</div>').join('');
+  $('fAdd').hidden = D.options.length >= 12;
+  $('fOpts').querySelectorAll('input[type=radio]').forEach(r => r.onchange = () => { D.correct = Number(r.value); markRight(); });
+  $('fOpts').querySelectorAll('[data-rm]').forEach(b => b.onclick = () => {
+    readOpts();
+    const i = Number(b.dataset.rm);
+    D.options.splice(i, 1);
+    if(D.correct === i) D.correct = null;
+    else if(typeof D.correct === 'number' && D.correct > i) D.correct--;
+    paintOpts();
+  });
+  markRight();
+}
+function markRight(){
+  $('fOpts').querySelectorAll('.qz-row').forEach(r => r.classList.toggle('right', D.correct === Number(r.dataset.i)));
+}
+function readOpts(){
+  D.options = [...$('fOpts').querySelectorAll('input[type=text]')].map(i => i.value);
+}
+function readMore(){
+  D.closeDay = $('fCDay').value; D.closeTime = $('fCTime').value;
+  const k = $('fW').value;
+  D.weight = k === 'own' ? ($('fWOwn').value === '' ? NaN : Number($('fWOwn').value)) : Number(k);
+}
+function readForm(){
+  D.question = $('fQ').value;
+  readOpts();
+  D.day = $('fDay').value; D.time = $('fTime').value;
+  readMore();
+}
+/* Пустые варианты выбрасываем, номер правильного считаем уже по оставшимся */
+function cleanOptions(){
+  const list = [];
+  let right = null;
+  D.options.forEach((t, i) => {
+    const v = t.trim();
+    if(!v) return;
+    list.push(v);
+    if(D.correct === i) right = list.length;
+  });
+  return { list, right };
+}
+function checkMore(sendIso){
+  if(!!D.closeDay !== !!D.closeTime) return 'Время окончания: укажите и день, и время, или очистите оба поля';
+  const c = keepIso(D.closeIso, D.closeDay, D.closeTime);
+  if(c && sendIso && Date.parse(c) <= Date.parse(sendIso)) return 'Время окончания раньше отправки';
+  if(!isFinite(D.weight) || D.weight < 0 || D.weight > 10) return 'Вес опроса должен быть от 0 до 10';
+  return '';
+}
+function checkForm(){
+  const q = D.question.trim(), n = charLen(q);
+  if(!n) return 'Напишите вопрос';
+  if(n > 255) return 'Вопрос длиннее 255 символов, сейчас ' + n;
+  const { list, right } = cleanOptions();
+  if(list.length < 2) return 'Нужно хотя бы два варианта';
+  if(list.length > 12) return 'Вариантов больше 12';
+  const long = list.find(t => charLen(t) > 100);
+  if(long) return 'Вариант длиннее 100 символов: «' + long.slice(0, 40) + '…»';
+  if(new Set(list).size !== list.length) return 'Варианты не должны повторяться';
+  if(D.correct === null) return 'Отметьте правильный ответ или выберите «Без правильного ответа»';
+  if(D.correct !== 'none' && right === null) return 'Правильным отмечен пустой вариант';
+  if(!D.day || !D.time) return 'Укажите день и время отправки';
+  const send = keepIso(D.sendIso, D.day, D.time);
+  if(Date.parse(send) < Date.now() - 60000) return 'Время отправки уже прошло';
+  return checkMore(send);
+}
+function stepPreview(){
+  const { list, right } = cleanOptions();
+  const send = keepIso(D.sendIso, D.day, D.time), close = keepIso(D.closeIso, D.closeDay, D.closeTime);
+  const el = modalOpen({
+    title:'Так увидят в WhatsApp', sheet:true, wide:true,
+    bodyHTML:
+      '<div class="qz-wa"><div class="q">' + esc(D.question.trim()) + '</div><div class="h">Выберите один вариант</div>' +
+        list.map(t => '<div class="o"><span>' + esc(t) + '</span><b>0</b><i></i></div>').join('') +
+        '<div class="t">' + esc(D.time) + '</div></div>' +
+      '<div class="qz-sum">' +
+        '<div><span>Уйдёт</span><b>' + esc(fmtDateOnly(D.day) + ' в ' + D.time) + ' по Душанбе</b></div>' +
+        '<div><span>Правильный</span><b>' + esc(right ? list[right - 1] : 'без правильного ответа') + '</b></div>' +
+        (close ? '<div><span>Ответы до</span><b>' + esc(dtTz(close)) + '</b></div>' : '') +
+        (D.weight !== 1 ? '<div><span>Вес</span><b>' + esc(fmtN(D.weight)) + '</b></div>' : '') +
+      '</div><div class="hint">Правильный ответ в группе не виден.</div>' +
+      formButtons(D.id && D.status === 'scheduled' ? 'Сохранить' : 'Запланировать', 'Исправить')
+  });
+  el.onclick = null;
+  $('crmCancel').onclick = stepForm;
+  $('crmSave').onclick = () => savePoll({
+    p_id: D.id, p_question: D.question.trim(), p_options: list, p_correct: right,
+    p_send_at: send, p_close_at: close, p_weight: D.weight
+  }, D.id && D.status === 'scheduled' ? 'Сохранено' : 'Опрос запланирован');
+}
+async function savePoll(args, okText){
+  const label = $('crmSave').textContent, was = D.status;
+  modalBusy(true, 'Сохраняем…');
+  const { error } = await sb.rpc('quiz_poll_save', args);
+  if(error){
+    const text = errText(error);
+    modalBusy(false, label); modalMsg(text);
+    await refresh();                   // список под окном сразу показывает настоящее состояние
+    const now = args.p_id && pollById(args.p_id);
+    /* опрос ушёл или отменён, пока его правили: эту форму сохранить уже нельзя */
+    if(now && now.status !== was && $('crmSave')){
+      $('crmSave').hidden = true;
+      $('crmCancel').textContent = 'Закрыть';
+      $('crmCancel').onclick = modalClose;
+    }
+    return;
+  }
+  modalClose();
+  toast(okText);
+  if(TAB !== 'polls') showTab('polls'); else refresh();
+}
+
+/* ---------- отправленный опрос: правильный ответ, вес, время окончания ---------- */
+function sentForm(p){
+  if(!p) return;
+  const close = splitTz(p.close_at);
+  D = { id: p.id, status: p.status, correct: p.correct_option || 'none',
+        closeDay: close.day, closeTime: close.time, closeIso: p.close_at, weight: Number(p.weight) };
+  const pick = (v, t) => '<label class="qz-pick' + (D.correct === v ? ' on' : '') + '"><input type="radio" name="sRight" value="' + v + '"' +
+    (D.correct === v ? ' checked' : '') + '><span>' + esc(t) + '</span></label>';
+  const el = modalOpen({
+    title: needsAnswer(p) ? 'Правильный ответ' : 'Изменить опрос', sheet:true, wide:true,
+    bodyHTML:
+      '<div class="text-block" style="font-weight:700;margin-bottom:12px">' + esc(p.question.trim()) + '</div>' +
+      (p.multiple_answers ? '<div class="qz-warn" style="margin:0 0 12px">В опросе разрешено несколько ответов. Засчитывается только тот, кто выбрал ровно один вариант</div>' : '') +
+      '<div class="field"><label class="field-label">Правильный ответ</label>' +
+        p.options.map((t, i) => pick(i + 1, t)).join('') + pick('none', 'Без правильного ответа') + '</div>' +
+      moreHTML(!!D.closeDay || D.weight !== 1) +
+      '<div class="hint">Рейтинг пересчитается сразу. Вопрос и варианты у отправленного опроса изменить нельзя.</div>' +
+      formButtons('Сохранить', 'Отмена')
+  });
+  el.onclick = null;
+  wireMore();
+  document.querySelectorAll('input[name="sRight"]').forEach(r => r.onchange = () => {
+    D.correct = r.value === 'none' ? 'none' : Number(r.value);
+    document.querySelectorAll('.qz-pick').forEach(l => l.classList.toggle('on', l.contains(r)));
+  });
+  $('crmCancel').onclick = modalClose;
+  $('crmSave').onclick = () => {
+    readMore();
+    const e = checkMore(p.sent_at);
+    if(e) return modalMsg(e);
+    /* вопрос и варианты не шлём: у опроса из WhatsApp в них бывают пробелы по краям,
+       и база примет их за правку отправленного */
+    savePoll({
+      p_id: p.id, p_question: null, p_options: null, p_correct: D.correct === 'none' ? null : D.correct,
+      p_send_at: p.send_at, p_close_at: keepIso(D.closeIso, D.closeDay, D.closeTime), p_weight: D.weight
+    }, 'Сохранено');
+  };
+}
+
+/* ============================================================
+   3. УЧАСТНИКИ
+   ============================================================ */
+async function loadMembers(live){
+  const { data, error } = await readMembers();
+  if(!live()) return;
+  if(error){
+    if(!MEMBERS.length) $('membersBody').innerHTML = failHTML(error);
+    return errText(error);
+  }
+  setMembers(data);
+  paintMembers();
+}
+function paintMembers(){
+  if(!MEMBERS.length){ $('membersBody').innerHTML = '<div class="empty">Пока никто не голосовал</div>'; return; }
+  const ed = quizEdit(), list = MEMBERS;      // кнопки привязаны к тому списку, который нарисован
+  $('membersBody').innerHTML = '<div class="panel" style="padding:8px 0"><table class="tbl"><thead><tr>' +
+    '<th>Имя</th><th>Номер</th><th>Голосовал последний раз</th>' + (ed ? '<th></th>' : '') + '</tr></thead><tbody>' +
+    list.map((m, i) => '<tr class="' + (m.excluded ? 'off' : '') + '">' +
+      '<td class="nm" data-label="Имя"><span>' + esc(memberName(m.voter)) +
+        (m.excluded ? ' <span class="qz-tag">не в рейтинге</span>' : '') + '</span></td>' +
+      '<td class="num" data-label="Номер" style="white-space:nowrap">' + esc(phoneText(m.voter)) + '</td>' +
+      '<td class="num" data-label="Голосовал">' + esc(dtTz(m.last_seen)) + '</td>' +
+      (ed ? '<td class="acts-cell"><div class="acts">' +
+        '<button class="btn ghost sm" data-ex="' + i + '">' + (m.excluded ? 'Учитывать в рейтинге' : 'Не учитывать в рейтинге') + '</button>' +
+        '<button class="btn ghost sm" data-nm="' + i + '">' + icon('edit') + 'Изменить имя</button></div></td>' : '') +
+      '</tr>').join('') + '</tbody></table></div>';
+  $('membersBody').querySelectorAll('[data-ex]').forEach(b => b.onclick = () => toggleMember(b, list[Number(b.dataset.ex)]));
+  $('membersBody').querySelectorAll('[data-nm]').forEach(b => b.onclick = () => nameForm(list[Number(b.dataset.nm)]));
+}
+async function toggleMember(btn, m){
+  btn.disabled = true;
+  /* RPC пишет имя вместе с отметкой: берём свежее, чтобы не стереть чужую правку */
+  const fresh = await readMembers();
+  const cur = !fresh.error && fresh.data.find(x => x.voter === m.voter);
+  if(!cur){ btn.disabled = false; return toast(fresh.error ? errText(fresh.error) : 'Участник не найден'); }
+  const { error } = await sb.rpc('quiz_member_set', {
+    p_voter: m.voter, p_excluded: !m.excluded, p_display_name: cur.display_name
+  });
+  if(error){ btn.disabled = false; return showError(errText(error)); }
+  toast(m.excluded ? 'Снова в рейтинге' : 'Больше не в рейтинге');
+  refresh();
+}
+function nameForm(m){
+  const wa = m.contact_name || m.wa_name || phoneText(m.voter);
+  modalOpen({
+    title:'Изменить имя', sheet:true, saveLabel:'Сохранить',
+    bodyHTML:'<div class="field"><label class="field-label" for="mName">Имя в рейтинге</label>' +
+      '<input id="mName" maxlength="80" value="' + esc(m.display_name || '') + '" placeholder="' + esc(wa) + '">' +
+      '<div class="hint">Пустое поле вернёт имя из WhatsApp: ' + esc(wa) + '</div></div>',
+    onSave: async () => {
+      modalBusy(true, 'Сохраняем…');
+      const { error } = await sb.rpc('quiz_member_set', {
+        p_voter: m.voter, p_excluded: null, p_display_name: $('mName').value.trim()
+      });
+      if(error){ modalBusy(false, 'Сохранить'); return modalMsg(errText(error)); }
+      modalClose(); toast('Сохранено'); refresh();
+    }
+  });
+  $('mName').focus();
+}
+
+/* ============================================================
+   4. НАСТРОЙКИ
+   ============================================================ */
+const SET_FIELDS = [
+  { h:'Ответы' },
+  { k:'answer_mode', l:'Какой ответ считать', o:{ last:'последний', first:'первый' } },
+  { k:'window', l:'До какого момента принимать ответы', o:{ until_next:'до следующего опроса', hours:'заданное число часов' } },
+  { k:'window_hours', l:'Сколько часов', int:true, min:1, max:720, when:v => v.window === 'hours' },
+  { h:'Баллы' },
+  { k:'points_correct', l:'Баллы за правильный ответ', min:-1000, max:1000 },
+  { k:'points_wrong', l:'Баллы за неправильный', min:-1000, max:1000, hint:'Можно отрицательное число' },
+  { k:'points_participation', l:'Баллы за участие в опросе без правильного ответа', min:-1000, max:1000 },
+  { h:'Скорость' },
+  { k:'speed_mode', l:'Баллы за скорость', o:{ off:'нет', first_n:'первым N', linear:'плавно убывают' } },
+  { k:'speed_first_n', l:'Скольким первым', int:true, min:1, max:100, when:v => v.speed_mode === 'first_n' },
+  { k:'speed_bonus', l:'Сколько баллов за скорость', min:0, max:1000, when:v => v.speed_mode !== 'off' },
+  { k:'speed_minutes', l:'За сколько минут бонус падает до нуля', int:true, min:1, max:10080, when:v => v.speed_mode === 'linear' },
+  { h:'Серия' },
+  { k:'streak_from', l:'Серия: со скольких правильных подряд', int:true, min:0, max:50,
+    hint:'0 — выключено. Серия считается внутри выбранного периода рейтинга: недели в сумме могут не дать месяц' },
+  { k:'streak_bonus', l:'Бонус за каждый ответ в серии', min:0, max:1000 },
+  { h:'Итоги' },
+  { k:'tie_break', l:'При равных баллах', o:{ time:'выше тот, кто отвечал быстрее', none:'делят место' } }
+];
+const setKeys = () => SET_FIELDS.filter(f => f.k);
+
+async function loadSettings(live){
+  const { data, error } = await sb.from('quiz_settings').select('value').limit(1).maybeSingle();
+  if(!live()) return;
+  if(error || !data){
+    if(!SETTINGS) $('settingsBody').innerHTML = error ? failHTML(error) : '<div class="empty">Настройки не найдены</div>';
+    return error ? errText(error) : 'настройки не найдены';
+  }
+  SETTINGS = data.value || {};
+  paintSettings();
+}
+function paintSettings(){
+  const off = quizEdit() ? '' : ' disabled';
+  $('settingsBody').innerHTML = '<div class="panel qz-set" id="setForm">' +
+    SET_FIELDS.map(f => {
+      if(f.h) return '<h3>' + esc(f.h) + '</h3>';
+      const id = 'set_' + f.k, v = SETTINGS[f.k];
+      return '<div class="field" data-f="' + f.k + '"><label class="field-label" for="' + id + '">' + esc(f.l) + '</label>' +
+        (f.o ? '<select id="' + id + '"' + off + '>' + optionsFrom(f.o, v) + '</select>'
+             : '<input id="' + id + '" class="num" type="number" step="' + (f.int ? '1' : 'any') + '" min="' + f.min + '" max="' + f.max +
+               '" value="' + esc(v) + '"' + off + '>') +
+        (f.hint ? '<div class="hint">' + esc(f.hint) + '</div>' : '') + '</div>';
+    }).join('') +
+    '<label class="chk" style="opacity:.6;cursor:default"><input type="checkbox" disabled' + (SETTINGS.post_results ? ' checked' : '') + '>' +
+      'Писать итоги в группу после окончания <span class="qz-tag">скоро</span></label>' +
+    (quizEdit() ? '<div class="btn-row" style="margin-top:18px"><button class="btn" id="setSave">Сохранить</button>' +
+      '<button class="btn ghost" id="setUndo" hidden>Отменить правки</button></div><div class="msg err" id="setMsg"></div>' : '') +
+    '<div class="hint">Изменение настроек сразу пересчитывает рейтинг, в том числе за прошлые опросы</div></div>' +
+    '<div class="panel qz-set"><h3>Правила для мастеров</h3><div class="qz-rules" id="setRules">' + esc(rulesText(SETTINGS)) + '</div>' +
+      '<button class="btn ghost sm" id="setCopy">' + icon('list') + 'Скопировать</button>' +
+      '<div class="hint" id="setStale" hidden>Это правила по сохранённым настройкам. Текст обновится, когда вы сохраните изменения.</div></div>';
+  $('setForm').querySelectorAll('input,select').forEach(i => i.oninput = onSetInput);
+  $('setCopy').onclick = () => copyText(rulesText(SETTINGS), 'Правила скопированы');
+  if($('setSave')) $('setSave').onclick = saveSettings;
+  if($('setUndo')) $('setUndo').onclick = paintSettings;
+  onSetInput();
+}
+function setRaw(){
+  const v = {};
+  setKeys().forEach(f => { const el = $('set_' + f.k); if(el) v[f.k] = el.value; });
+  return v;
+}
+/* только изменённые и только видимые ключи; при ошибке — её текст */
+function setChanges(){
+  const raw = setRaw(), out = {};
+  let err = '';
+  setKeys().forEach(f => {
+    if(raw[f.k] === undefined || (f.when && !f.when(raw))) return;
+    if(f.o){ if(raw[f.k] !== String(SETTINGS[f.k])) out[f.k] = raw[f.k]; return; }
+    const n = raw[f.k].trim() === '' ? NaN : Number(raw[f.k]);
+    if(!isFinite(n) || (f.int && !Number.isInteger(n)) || n < f.min || n > f.max){
+      if(!err) err = f.l + ': ' + (f.int ? 'целое число' : 'число') + ' от ' + f.min + ' до ' + f.max;
+      out[f.k] = null;                 // правка есть, но неверная: дальше проверки не уйдёт
+    }
+    else if(n !== Number(SETTINGS[f.k])) out[f.k] = n;
+  });
+  return { out, err };
+}
+function setDirty(){
+  return !!(SETTINGS && $('setSave') && Object.keys(setChanges().out).length);
+}
+function onSetInput(){
+  const raw = setRaw();
+  setKeys().forEach(f => {
+    if(f.when) document.querySelector('[data-f="' + f.k + '"]').hidden = !f.when(raw);
+  });
+  const d = setDirty();
+  if($('setUndo')) $('setUndo').hidden = !d;
+  $('setStale').hidden = !d;
+  if($('setMsg')) $('setMsg').textContent = '';
+}
+async function saveSettings(){
+  const msg = $('setMsg'), { out, err } = setChanges();
+  msg.className = 'msg err';
+  if(err){ msg.textContent = err; return; }
+  if(!Object.keys(out).length){ msg.className = 'msg'; msg.textContent = 'Изменений нет'; return; }
+  const b = $('setSave');
+  b.disabled = true; b.textContent = 'Сохраняем…';
+  const { data, error } = await sb.rpc('quiz_settings_save', { p: out });
+  b.disabled = false; b.textContent = 'Сохранить';
+  if(error){ msg.textContent = errText(error); return; }
+  SETTINGS = data || Object.assign({}, SETTINGS, out);
+  paintSettings();
+  $('setMsg').className = 'msg ok'; $('setMsg').textContent = 'Сохранено';
+}
+
+/* Текст правил собираем из сохранённых настроек */
+function rulesText(s){
+  const t = ['Выбирайте один вариант.'], n = k => Number(s[k]) || 0;
+  const hours = n('window_hours') + ' ' + plural(n('window_hours'), 'часа', 'часов', 'часов');
+  const until = s.window === 'hours' ? 'в течение ' + hours + ' после выхода опроса' : 'до выхода следующего опроса';
+  t.push(s.answer_mode === 'first'
+    ? 'Ответить можно ' + until + ', засчитывается первый ответ.'
+    : 'Ответ можно менять ' + until + ', засчитывается последний.');
+  t.push('За правильный ответ ' + pts(n('points_correct')) + '.');
+  if(n('points_wrong') < 0) t.push('За неправильный снимаем ' + pts(-n('points_wrong')) + '.');
+  else if(n('points_wrong') > 0) t.push('За неправильный ' + pts(n('points_wrong')) + '.');
+  if(n('points_participation') < 0) t.push('За участие в опросе без правильного ответа снимаем ' + pts(-n('points_participation')) + '.');
+  else if(n('points_participation') > 0) t.push('За участие в опросе без правильного ответа ' + pts(n('points_participation')) + '.');
+  if(n('speed_bonus') > 0 && s.speed_mode === 'first_n')
+    t.push(n('speed_first_n') === 1
+      ? 'Первому, кто ответил правильно, ещё ' + pts(n('speed_bonus')) + '.'
+      : 'Первым ' + n('speed_first_n') + ', кто ответил правильно, ещё по ' + pts(n('speed_bonus')) + '.');
+  if(n('speed_bonus') > 0 && s.speed_mode === 'linear')
+    t.push('За быстрый правильный ответ ещё до ' + fmtN(n('speed_bonus')) + ' ' +
+      (Number.isInteger(n('speed_bonus')) ? plural(n('speed_bonus'), 'балла', 'баллов', 'баллов') : 'балла') +
+      ': чем быстрее, тем больше. Через ' + n('speed_minutes') + ' ' +
+      plural(n('speed_minutes'), 'минуту', 'минуты', 'минут') + ' бонуса уже нет.');
+  if(n('streak_from') > 0 && n('streak_bonus') > 0)
+    t.push('За каждый правильный ответ подряд, начиная с ' + n('streak_from') + '-го, ещё ' + pts(n('streak_bonus')) + '.');
+  t.push(s.tie_break === 'time' ? 'При равных баллах выше тот, кто отвечал быстрее.' : 'При равных баллах место делят.');
+  return t.join(' ');
+}
+</script>
+</body>
+</html>

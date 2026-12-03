@@ -622,7 +622,7 @@ const SECTIONS = [
   { key:'org',     group:'company', label:'Оргструктура',   href:'org.html',              icon:'building',
     roles:['admin','director','hr'] },
   { key:'quiz',    group:'company', label:'Опросы',         href:'quiz.html',             icon:'message',
-    roles:['admin','hr','director'] },
+    roles:['admin','hr','callcenter','director','head'] },
   { key:'links',   group:'company', label:'Ссылки и планы', href:'links.html',            icon:'link', notRoles:['purchasing'] },
   { key:'wa',      group:'control', label:'WhatsApp',       href:'whatsapp.html',         icon:'phone',
     roles:['admin','director','head','callcenter','auditor'] },

@@ -40,6 +40,27 @@
 .qz-bad{color:var(--late);font-weight:700}
 .qz-mul{color:var(--warn);font-weight:700}
 
+/* ---------- сверка ---------- */
+.qz-tabn{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 5px;margin-left:5px;
+  border-radius:9px;background:var(--late);color:#fff;font-size:11.5px;font-weight:800;vertical-align:1px}
+.qz-rv-h{padding:14px 16px;background:color-mix(in srgb,var(--card-2) 45%,transparent)}
+.qz-rv-h .q{font:700 15.5px/1.35 'Manrope';word-break:break-word}
+.qz-rv-h .m{margin-top:4px;font-size:13.5px;color:var(--muted)}
+.qz-rv{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,320px);gap:8px 16px;align-items:center;padding:12px 16px;border-top:1px solid var(--line)}
+.qz-rv .n{font-weight:700;font-size:15px;word-break:break-word}
+.qz-rv .ph{margin-top:2px;font-size:13.5px;color:var(--ink-2)}
+.qz-rv .k{margin-top:4px;font-size:13.5px;font-weight:700;word-break:break-word}
+.qz-rv .k-empty{color:var(--late)}
+.qz-rv .k-removed{color:var(--warn)}
+.qz-rv .k-ok{color:var(--ink-2)}
+.qz-rv .no{font-size:14px;color:var(--muted)}
+.qz-rv select{text-overflow:ellipsis}
+.qz-fix{display:flex;gap:10px;align-items:center}
+.qz-fix .t{flex:1;min-width:0}
+.qz-fix .t b{display:block;font-size:15px;word-break:break-word;color:var(--ok)}
+.qz-fix .t span{display:block;margin-top:2px;font-size:13px;color:var(--muted);word-break:break-word}
+.qz-fix .btn{flex:none}
+
 /* ---------- список опросов ---------- */
 .qz-list{margin:0 16px 24px;border:1px solid var(--line);border-radius:var(--radius);background:var(--panel);overflow:hidden}
 .qz-poll{border-bottom:1px solid var(--line)}
@@ -131,6 +152,7 @@
   .qz-list{margin-left:24px;margin-right:24px}
 }
 @media (max-width:760px){
+  .qz-rv{grid-template-columns:minmax(0,1fr)}
   /* участник рейтинга — компактная карточка: место, имя, баллы, ниже остальное */
   .qz-rate tr.main-row{position:relative;display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 12px;padding-left:50px}
   .qz-rate tr.main-row.first{background:color-mix(in srgb,var(--brand) 12%,var(--card));border-color:color-mix(in srgb,var(--brand) 45%,transparent)}
@@ -156,6 +178,16 @@
   #reload{flex:none;width:44px;padding:0}
   #reload span{display:none}
 }
+@media (max-width:480px){
+  /* пять вкладок: ширина по тексту, не поместились — ряд листается вбок */
+  #seg{grid-auto-columns:minmax(max-content,auto);overflow-x:auto;scrollbar-width:none}
+  #seg::-webkit-scrollbar{display:none}
+  #seg button{font-size:13px;padding:0 3px}
+}
+@media (max-width:400px){
+  #seg button{font-size:12px;padding:0 2px}
+  .qz-tabn{min-width:16px;height:16px;padding:0 4px;margin-left:3px;font-size:10.5px}
+}
 </style>
 </head>
 <body>
@@ -164,6 +196,7 @@
 
   <div class="seg" id="seg">
     <button class="on" data-t="rating">Рейтинг</button>
+    <button data-t="review">Сверка<span class="qz-tabn" id="rvCnt" hidden></span></button>
     <button data-t="polls">Опросы</button>
     <button data-t="members" hidden>Участники</button>
     <button data-t="settings" hidden>Настройки</button>
@@ -176,11 +209,20 @@
     <button class="btn ghost sm" id="reload"></button>
   </div>
 
-  <!-- ---------- Рейтинг ---------- -->
-  <section id="paneRating">
+  <!-- период общий для «Рейтинга» и «Сверки» -->
+  <div id="periodBox">
     <div class="period" id="period"></div>
     <div class="qz-line" id="periodText"></div>
+  </div>
+
+  <!-- ---------- Рейтинг ---------- -->
+  <section id="paneRating">
     <div id="ratingBody"><div class="loading">Загрузка…</div></div>
+  </section>
+
+  <!-- ---------- Сверка ---------- -->
+  <section id="paneReview" hidden>
+    <div id="reviewBody"><div class="loading">Загрузка…</div></div>
   </section>
 
   <!-- ---------- Опросы ---------- -->
@@ -216,6 +258,8 @@ let TAB = 'rating';
 let POLLS = [], POLL_STAT = {}, SHOWN = PAGE;
 let MEMBERS = [], MEMBER_BY = {};
 let RATING = [], RES_BY_VOTER = null, OPEN_VOTER = null;
+let REVIEW = null, RV_SIG = '', RV_HTML = [];   // строки сверки и то, что из них сейчас нарисовано
+const FIX_BUSY = new Map();                     // правки, которые сейчас записываются: строка → вариант
 let PERIOD = 'week', P_FROM = '', P_TO = '';   // дни по Душанбе, оба включительно
 let SETTINGS = null, SETTINGS_LOADED = false;
 let LOAD_SEQ = 0, LAST_LOAD = 0;
@@ -230,7 +274,7 @@ const quizEdit = () => quizFull() && !IS_PREVIEW;
 
   await renderShell({ title:'Опросы', tab:'quiz' });
 
-  if(quizFull()) document.querySelectorAll('#seg [hidden]').forEach(b => b.hidden = false);
+  if(quizFull()) document.querySelectorAll('#seg button[hidden]').forEach(b => b.hidden = false);
   $('reload').innerHTML = icon('repeat') + '<span>Обновить</span>';
   $('reload').setAttribute('aria-label', 'Обновить');
   $('newPoll').innerHTML = icon('plus') + 'Новый опрос';
@@ -238,6 +282,14 @@ const quizEdit = () => quizFull() && !IS_PREVIEW;
   $('reload').onclick = () => refresh(true);
   $('newPoll').onclick = () => pollForm(null);
   $('copyTop').onclick = copyTop;
+  $('reviewBody').onchange = e => {
+    const s = e.target.closest('select[data-fix]');
+    if(s && s.value) setFix(REVIEW[Number(s.dataset.fix)], Number(s.value));
+  };
+  $('reviewBody').onclick = e => {
+    const b = e.target.closest('[data-unfix]');
+    if(b) setFix(REVIEW[Number(b.dataset.unfix)], null);
+  };
   document.querySelectorAll('#seg button').forEach(b => b.onclick = () => showTab(b.dataset.t));
 
   setPeriod('week');
@@ -252,12 +304,14 @@ const quizEdit = () => quizFull() && !IS_PREVIEW;
 /* ============================================================
    ВКЛАДКИ И ОБНОВЛЕНИЕ
    ============================================================ */
-const LOADERS = { rating: loadRating, polls: loadPolls, members: loadMembers, settings: loadSettings };
+const LOADERS = { rating: loadPeriod, review: loadPeriod, polls: loadPolls, members: loadMembers, settings: loadSettings };
 
 function showTab(t){
   TAB = t;
   document.querySelectorAll('#seg button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
+  $('periodBox').hidden = t !== 'rating' && t !== 'review';
   $('paneRating').hidden = t !== 'rating';
+  $('paneReview').hidden = t !== 'review';
   $('panePolls').hidden = t !== 'polls';
   $('paneMembers').hidden = t !== 'members';
   $('paneSettings').hidden = t !== 'settings';
@@ -284,10 +338,11 @@ async function refresh(byHand){
   if(!err && $('qzCard')) fillCard(Number($('qzCard').dataset.id));
 }
 
-/* Раз в минуту: не мешаем открытой форме и незаконченной правке настроек. */
+/* Раз в минуту: не мешаем открытой форме, открытому списку вариантов и незаконченной правке настроек. */
 function autoRefresh(){
   if(document.hidden) return;
   if($('crmModal') && !$('qzCard')) return;
+  if(TAB === 'review' && document.activeElement && document.activeElement.matches('select[data-fix]')) return;
   if(TAB === 'settings' && (setDirty() || $('paneSettings').contains(document.activeElement))) return;
   refresh();
 }
@@ -307,6 +362,8 @@ const readMembers = () => fetchAll(() => sb.from('quiz_members')
   .select('voter,wa_name,contact_name,display_name,excluded,last_seen').order('voter'));
 const readResults = (from, to) => fetchAll(() => sb.rpc('quiz_results', { p_from: from, p_to: to })
   .order('poll_id', { ascending:false }).order('voter'));
+const readReview = (from, to) => fetchAll(() => sb.rpc('quiz_review', { p_from: from, p_to: to })
+  .order('sent_at', { ascending:false }).order('poll_id').order('first_at').order('voter'));
 
 function setPolls(list){
   const at = p => new Date(p.sent_at || p.send_at || p.created_at).getTime();
@@ -350,7 +407,7 @@ function memberName(voter){
   const m = MEMBER_BY[voter] || {};
   return m.display_name || m.contact_name || m.wa_name || phoneText(voter);
 }
-/* имя из quiz_rating: если имени нет, база ставит вместо него номер */
+/* имя из quiz_rating и quiz_review: если имени нет, база ставит вместо него номер */
 function ratingName(r){ return r.name === r.phone && isLid(r.voter) ? 'Номер скрыт' : r.name; }
 
 function optText(p, n){ return p && p.options[n - 1] !== undefined ? p.options[n - 1] : '№ ' + n; }
@@ -398,12 +455,14 @@ function setPeriod(key, from, to){
     '<button class="chip' + (k === PERIOD ? ' on' : '') + '" data-p="' + k + '">' + l + '</button>').join('');
   $('period').querySelectorAll('[data-p]').forEach(b => b.onclick = () => {
     if(b.dataset.p === 'custom') return askPeriod();
-    setPeriod(b.dataset.p); reloadRating();
+    setPeriod(b.dataset.p); reloadPeriod();
   });
   $('periodText').textContent = fmtDateOnly(P_FROM) + (P_FROM === P_TO ? '' : ' — ' + fmtDateOnly(P_TO));
 }
-function reloadRating(){
-  $('ratingBody').innerHTML = '<div class="loading">Загрузка…</div>';
+function reloadPeriod(){
+  RATING = []; REVIEW = null; RV_SIG = '';
+  $('ratingBody').innerHTML = $('reviewBody').innerHTML = '<div class="loading">Загрузка…</div>';
+  paintReviewCount();
   $('copyTop').hidden = true;
   refresh();
 }
@@ -417,7 +476,7 @@ function askPeriod(){
       const a = $('cFrom').value, b = $('cTo').value;
       if(!a || !b) return modalMsg('Укажите обе даты');
       if(a > b) return modalMsg('Начало позже конца');
-      modalClose(); setPeriod('custom', a, b); reloadRating();
+      modalClose(); setPeriod('custom', a, b); reloadPeriod();
     }
   });
 }
@@ -425,24 +484,34 @@ function askPeriod(){
 const periodFrom = () => tzAt(P_FROM, 0, 0);
 const periodTo = () => tzAt(tzShift(P_TO, 1), 0, 0);
 
-async function loadRating(live){
+/* «Рейтинг» и «Сверка» за один период: читаем вместе, чтобы после правки обновились оба */
+async function loadPeriod(live){
   const from = periodFrom(), to = periodTo(), open = OPEN_VOTER;
-  const [r, p, res] = await Promise.all([
+  const [r, p, res, v] = await Promise.all([
     fetchAll(() => sb.rpc('quiz_rating', { p_from: from, p_to: to }).order('place').order('voter')),
     readPolls(),
-    open ? readResults(from, to) : Promise.resolve(null)
+    open ? readResults(from, to) : Promise.resolve(null),
+    readReview(from, to)
   ]);
   if(!live()) return;
   const err = r.error || p.error || (res && res.error);
   if(err){
     if(!RATING.length) $('ratingBody').innerHTML = failHTML(err);
-    return errText(err);
+  } else {
+    RATING = r.data;
+    setPolls(p.data);
+    RES_BY_VOTER = res ? groupByVoter(res.data) : null;
+    if(OPEN_VOTER && !RES_BY_VOTER) OPEN_VOTER = null;
+    paintRating();
   }
-  RATING = r.data;
-  setPolls(p.data);
-  RES_BY_VOTER = res ? groupByVoter(res.data) : null;
-  if(OPEN_VOTER && !RES_BY_VOTER) OPEN_VOTER = null;
-  paintRating();
+  if(v.error){
+    if(!REVIEW) $('reviewBody').innerHTML = failHTML(v.error);
+  } else {
+    REVIEW = v.data;
+    paintReview();
+  }
+  if(TAB === 'review') return v.error ? errText(v.error) : err ? 'рейтинг: ' + errText(err) : '';
+  return err ? errText(err) : v.error ? 'сверка: ' + errText(v.error) : '';
 }
 function groupByVoter(rows){
   const m = {};
@@ -513,7 +582,85 @@ function topText(){
 function copyTop(){ copyText(topText(), 'Топ-10 скопирован'); }
 
 /* ============================================================
-   2. ОПРОСЫ
+   2. СВЕРКА: кого WhatsApp отдал пустым или со снятым ответом
+   ============================================================ */
+const rvKey = r => r.poll_id + '|' + r.voter;
+
+function paintReviewCount(){
+  const n = (REVIEW || []).filter(r => r.fixed_option === null).length;
+  $('rvCnt').textContent = n;
+  $('rvCnt').hidden = !n;
+}
+/* Если состав строк тот же, перерисовываем только изменившиеся: иначе закроется список, открытый в соседней строке. */
+function paintReview(){
+  paintReviewCount();
+  const html = REVIEW.map(reviewRowHTML);
+  const sig = JSON.stringify(REVIEW.map(r => [r.poll_id, r.voter, r.question, r.sent_at]));
+  if(sig === RV_SIG && REVIEW.length){
+    html.forEach((h, i) => { if(h !== RV_HTML[i]) $('rv' + i).outerHTML = h; });
+  } else if(!REVIEW.length){
+    $('reviewBody').innerHTML = '<div class="empty">Расхождений нет</div>';
+  } else {
+    let out = '', poll = null;
+    REVIEW.forEach((r, i) => {
+      if(r.poll_id !== poll){
+        out += (poll === null ? '' : '</div>') + '<div class="qz-list"><div class="qz-rv-h"><div class="q">' + esc(r.question) +
+          '</div><div class="m">' + esc(dtTz(r.sent_at)) + '</div></div>';
+        poll = r.poll_id;
+      }
+      out += html[i];
+    });
+    $('reviewBody').innerHTML = '<div class="qz-line">Откройте опрос в WhatsApp → Показать голоса и укажите, что выбрал мастер</div>' + out + '</div>';
+  }
+  RV_SIG = sig; RV_HTML = html;
+}
+function reviewRowHTML(r, i){
+  return '<div class="qz-rv" id="rv' + i + '"><div><div class="n">' + esc(ratingName(r)) + '</div>' +
+    '<div class="ph num">' + esc(phoneText(r.voter)) + '</div>' +
+    '<div class="k k-' + esc(r.kind) + '">' + esc(reviewKind(r)) + '</div></div>' + reviewFixHTML(r, i) + '</div>';
+}
+function reviewKind(r){
+  if(r.kind === 'empty') return 'Пусто';
+  const was = (r.first_selected || []).map(n => optText(r, n)).join('; ');
+  return r.kind === 'removed' ? 'Ответ снят (был: ' + was + ')' : 'Ответ есть (первый: ' + was + ')';
+}
+function reviewFixHTML(r, i){
+  const ed = quizEdit(), busy = FIX_BUSY.has(rvKey(r)), off = busy ? ' disabled' : '';
+  if(r.fixed_option !== null)
+    return '<div class="qz-fix"><div class="t"><b>' + esc(optText(r, r.fixed_option)) + '</b><span>внёс ' +
+      esc(r.fixed_by || '—') + ', ' + esc(dtTz(r.fixed_at)) + '</span></div>' +
+      (ed ? '<button class="btn ghost sm" data-unfix="' + i + '"' + off + '>Снять</button>' : '') + '</div>';
+  if(!ed) return '<div class="no">Правки нет</div>';
+  const cur = FIX_BUSY.get(rvKey(r));
+  return '<select data-fix="' + i + '" aria-label="Что выбрал мастер"' + off + '><option value="">Что выбрал мастер…</option>' +
+    r.options.map((t, n) => '<option value="' + (n + 1) + '"' + (cur === n + 1 ? ' selected' : '') + '>' + esc(t) + '</option>').join('') + '</select>';
+}
+async function setFix(r, option){
+  const key = r && rvKey(r);
+  if(!r || !quizEdit() || FIX_BUSY.has(key)) return;
+  FIX_BUSY.set(key, option);
+  paintReview();
+  const { error } = await sb.rpc('quiz_fix_set', { p_poll: r.poll_id, p_voter: r.voter, p_option: option });
+  FIX_BUSY.delete(key);
+  if(error){
+    if(REVIEW) paintReview();             // список возвращаем в прежний вид
+    showError(errText(error));
+  } else {
+    toast(option === null ? 'Правка снята' : 'Записано');
+    /* пока сверка перечитывается, показываем уже записанное */
+    const cur = (REVIEW || []).find(x => rvKey(x) === key);
+    if(cur){
+      Object.assign(cur, option === null
+        ? { fixed_option:null, fixed_by:null, fixed_at:null }
+        : { fixed_option:option, fixed_by:ME.full_name, fixed_at:new Date().toISOString() });
+      paintReview();
+    }
+  }
+  if(TAB === 'rating' || TAB === 'review') refresh();     // остальные вкладки перечитаются при открытии
+}
+
+/* ============================================================
+   3. ОПРОСЫ
    ============================================================ */
 async function loadPolls(live){
   const p = await readPolls();
@@ -965,7 +1112,7 @@ function sentForm(p){
 }
 
 /* ============================================================
-   3. УЧАСТНИКИ
+   4. УЧАСТНИКИ
    ============================================================ */
 async function loadMembers(live){
   const { data, error } = await readMembers();
@@ -1027,7 +1174,7 @@ function nameForm(m){
 }
 
 /* ============================================================
-   4. НАСТРОЙКИ
+   5. НАСТРОЙКИ
    ============================================================ */
 const SET_FIELDS = [
   { h:'Ответы' },

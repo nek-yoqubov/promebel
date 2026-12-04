@@ -1,4 +1,4 @@
-const CACHE = 'promebel-crm-v58';
+const CACHE = 'promebel-crm-v59';
 const ASSETS = [
   'index.html', 'login.html', 'tasks.html', 'new-task.html', 'admin.html',
   'employee.html', 'links.html', 'notifications.html', 'profile.html',

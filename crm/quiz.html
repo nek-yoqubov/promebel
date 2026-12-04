@@ -247,8 +247,7 @@
 initTheme();
 const $ = id => document.getElementById(id);
 
-const QUIZ_FULL = ['admin','hr','callcenter'];      // все вкладки и кнопки
-const QUIZ_ROLES = [...QUIZ_FULL,'director','head'];   // director и head — только просмотр
+const QUIZ_FULL = ['admin','hr','callcenter','director','head'];   // у кого есть раздел — все вкладки и кнопки
 const POLL_COLS = 'id,question,options,correct_option,weight,send_at,close_at,status,source,multiple_answers,sent_at,error,created_at';
 const ST_RU = { scheduled:'Запланирован', sending:'Отправляется', sent:'Отправлен', failed:'Ошибка', cancelled:'Отменён' };
 const PAGE = 30;                       // сколько опросов показываем за раз
@@ -270,7 +269,7 @@ const quizEdit = () => quizFull() && !IS_PREVIEW;
 
 (async () => {
   if(!await requireAuth()) return;
-  if(!QUIZ_ROLES.includes(ME.role)){ location.replace('index.html'); return; }
+  if(!QUIZ_FULL.includes(ME.role)){ location.replace('index.html'); return; }
 
   await renderShell({ title:'Опросы', tab:'quiz' });
 

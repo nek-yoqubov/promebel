@@ -93,6 +93,8 @@ let FILTER = '', SELLER = '', SEL = new Set();
   if(CAMPAIGN !== 'oct26' && CFG.title){ document.querySelector('.pagehead h1').textContent = CFG.title; document.title = 'PRO MEBEL CRM — ' + CFG.title; }
   BOSSES = (raffle.data && raffle.data.value && raffle.data.value.bosses) || [];
   STAFF = staff.data || [];
+  /* кто звонит — сразу видит тех, кому ещё не звонили; директор, ревизор и руководитель обзвона — всех */
+  if(!isAuditor() && ME.role !== 'director' && !isBoss()) FILTER = 'fresh';
   paintState();
   paintOther(camps.data || []);
   paintSeg();
@@ -151,6 +153,7 @@ function paintOther(list){
     : '';
 }
 function paintState(){
+  if(CFG.state_text){ $('cfgState').textContent = CFG.state_text; return; }
   if(CAMPAIGN === 'agt' || Array.isArray(CFG.products)){
     const what = Array.isArray(CFG.products) ? CFG.products.map(p => p.label).join(', ') : 'AGT';
     $('cfgState').textContent = CFG.cycle_start
@@ -176,6 +179,61 @@ function wall(ts){
   return m ? m[3] + '.' + m[2] + '.' + m[1] + ' ' + m[4] + ':' + m[5] : String(ts);
 }
 function wallDate(ts){ return ts ? fmtDateOnly(String(ts).slice(0, 10)) : '—'; }
+/* клиент без карточки 1С: номер лежит в info.phone, 9 цифр — таджикский без +992 */
+function isApp(r){ return !!(r && r.info && r.info.app === true); }
+function appPhone(r){
+  const p = String((r.info && r.info.phone) || '').trim();
+  return /^\d{9}$/.test(p) ? '+992' + p : p;
+}
+function dialHTML(r, block){ return dialBtnHTML(r.client_code, block, isApp(r) ? appPhone(r) : undefined); }
+
+/* ============================================================
+   ДВОЙНЫЕ ЗВОНКИ: перед «Номер» и «Позвонил» проверяем, не звонили ли сегодня.
+   Список мог загрузиться давно, а звонят двое, поэтому последний звонок читаем заново.
+   ============================================================ */
+const ASKED = new Set();     // «всё равно продолжить» уже ответили на этот звонок
+async function okToCall(r){
+  if(!r) return false;
+  let last = r.last_call_at ? { called_at: r.last_call_at, result: r.last_result } : null;
+  const { data, error } = await sb.from('callout_calls').select('called_at,result')
+    .eq('campaign', CAMPAIGN).eq('client_code', r.client_code).order('called_at', { ascending:false }).limit(1);
+  const fresh = !error && data && data[0];
+  if(fresh && (!last || Date.parse(fresh.called_at) > Date.parse(last.called_at))) last = fresh;
+  if(!last || tzYmd(new Date(last.called_at)) !== tzYmd()) return true;
+  const key = r.client_code + '|' + Date.parse(last.called_at);
+  if(ASKED.has(key)) return true;
+  const t = tzHM(last.called_at);
+  const ok = await askBox('Этому клиенту сегодня уже звонили: ' + p2(t.h) + ':' + p2(t.m) + ', ' +
+    (CALL_RES_RU[last.result] || last.result || 'без результата') + '. Всё равно продолжить?');
+  if(ok) ASKED.add(key);
+  return ok;
+}
+/* Вопрос поверх открытой карточки: обычное окно закрыло бы её. */
+function askBox(text){
+  return new Promise(done => {
+    const old = $('coAsk');
+    if(old) old.remove();
+    const el = document.createElement('div');
+    el.className = 'modal sheet co-ask';
+    el.id = 'coAsk';
+    el.innerHTML = '<div class="modal-box"><div class="modal-head"><h2>Уже звонили сегодня</h2>' +
+      '<button class="ib" data-no aria-label="Закрыть">' + icon('x') + '</button></div>' +
+      '<div class="modal-body"><div class="text-block">' + esc(text) + '</div>' +
+      '<div class="btn-row" style="margin-top:16px"><button class="btn" data-yes style="flex:1">Продолжить</button>' +
+      '<button class="btn ghost" data-no>Отмена</button></div></div></div>';
+    const overflow = document.body.style.overflow;
+    const end = ok => { el.remove(); document.body.style.overflow = overflow; done(ok); };
+    el.onclick = e => {
+      if(e.target === el || e.target.closest('[data-no]')) end(false);
+      else if(e.target.closest('[data-yes]')) end(true);
+    };
+    document.body.appendChild(el);
+    document.body.style.overflow = 'hidden';
+    el.querySelector('[data-yes]').focus();
+  });
+}
+const rowByCode = code => (ROWS || []).find(x => x.client_code === code);
+
 function sellerMatch(e, code){
   if(!e || !code) return false;
   if(CFG.seller_emp && CFG.seller_emp[code]) return e.id === CFG.seller_emp[code];
@@ -301,9 +359,14 @@ function paintList(){
     '</tr></thead><tbody>' + rows.map(r => rowHTML(r, sel, showSeller)).join('') + '</tbody></table></div>';
 
   $('listBody').querySelectorAll('[data-open]').forEach(b => b.onclick = () => openCard(b.dataset.open));
-  wireDial($('listBody'));
-  $('listBody').querySelectorAll('[data-call]').forEach(b => b.onclick = () =>
-    openCall(rows.find(x => x.client_code === b.dataset.call)));
+  wireDial($('listBody'), b => okToCall(rowByCode(b.dataset.dial)));
+  $('listBody').querySelectorAll('[data-call]').forEach(b => b.onclick = async () => {
+    const r = rows.find(x => x.client_code === b.dataset.call);
+    b.disabled = true;
+    const ok = await okToCall(r);
+    b.disabled = false;
+    if(ok) openCall(r);
+  });
   $('listBody').querySelectorAll('[data-sel]').forEach(c => c.onchange = () => {
     c.checked ? SEL.add(c.dataset.sel) : SEL.delete(c.dataset.sel);
     paintBulk();
@@ -327,7 +390,7 @@ function rowHTML(r, sel, showSeller){
     '<td data-label="Перезвонить">' + callbackHTML(r.callback_date) + '</td>' +
     '<td data-label="Пришёл"><span>' + cameHTML(r) + '</span></td>' +
     '<td class="acts-cell"><div class="acts">' +
-      (isMine(r) ? dialBtnHTML(r.client_code) : '') +
+      (isMine(r) ? dialHTML(r) : '') +
       (canCall() ? '<button class="btn sm ok" data-call="' + code + '">' + icon('phone') + 'Позвонил</button>' : '') +
     '</div></td>' +
   '</tr>';
@@ -405,14 +468,14 @@ function paintCard(c){
         ' <span class="dim">· ' + (c.method === 'auto' ? 'авто' : 'вручную') + '</span></dd>' +
       '<dt>У кого покупал</dt><dd>' + (byM.length ? byM.map(x => '<span class="co-bym"><span>' + esc(x[0]) + '</span>' +
         '<span class="money' + (x[1] < 0 ? ' co-neg' : '') + '">' + esc(money(x[1])) + '</span></span>').join('') : '—') + '</dd>' +
-      '<dt>Код в 1С</dt><dd class="dim">' + esc(c.client_code) + '</dd>' +
+      '<dt>Код в 1С</dt><dd class="dim">' + esc(isApp(c) ? 'нет карточки в 1С' : c.client_code) + '</dd>' +
     '</dl>';
 
   if(canManage()){
     html += '<div class="rf-assign"><select id="cardSeller" aria-label="Кому">' + sellerOptions(c.seller) + '</select>' +
       '<button class="btn sm" id="cardSet">Перекрепить</button></div>';
   }
-  if(isMine(c)) html += '<div style="margin:4px 0 6px">' + dialBtnHTML(c.client_code, true) + '</div>';
+  if(isMine(c)) html += '<div style="margin:4px 0 6px">' + dialHTML(c, true) + '</div>';
   if(canCall()){
     html += '<button class="btn ok block" id="cardCall" style="margin:4px 0 6px">' + icon('phone') + 'Позвонил</button>';
   }
@@ -443,13 +506,21 @@ function paintCard(c){
     (docs.length ? '<div class="co-docs">' + docs.map(docHTML).join('') + '</div>' : '<div class="hint">Покупок нет</div>');
 
   modalBody().innerHTML = html;
-  wireDial(modalBody());
+  /* последний звонок для проверки «уже звонили»: из карточки, она свежее списка */
+  const lastK = calls.slice().sort((a, b) => Date.parse(b.called_at) - Date.parse(a.called_at))[0];
+  const cardRow = { client_code: c.client_code, last_call_at: lastK ? lastK.called_at : null, last_result: lastK ? lastK.result : null };
+  wireDial(modalBody(), () => okToCall(cardRow));
   if($('cardSet')) $('cardSet').onclick = async () => {
     await reassign([c.client_code], $('cardSeller').value);
     openCard(c.client_code);
   };
-  if($('cardCall')) $('cardCall').onclick = () => openCall({ client_code: c.client_code, client_name: c.client_name,
-    seller: c.seller, amount: t.amount, purchases: t.purchases, last_purchase: t.last, note: c.note });
+  if($('cardCall')) $('cardCall').onclick = async () => {
+    $('cardCall').disabled = true;
+    const ok = await okToCall(cardRow);
+    if($('cardCall')) $('cardCall').disabled = false;
+    if(ok) openCall({ client_code: c.client_code, client_name: c.client_name,
+      seller: c.seller, amount: t.amount, purchases: t.purchases, last_purchase: t.last, note: c.note });
+  };
 }
 
 /* ============================================================

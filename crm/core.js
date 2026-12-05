@@ -607,6 +607,8 @@ const SECTIONS = [
     roles:['sales','head','regional','brand','callcenter','admin','director','auditor'], campaign:'oct26' },
   { key:'callout_agt', group:'sales', label:'Обзвон AGT',    href:'callout.html?c=agt',    icon:'phone',
     roles:['sales','head','regional','brand','callcenter','admin','director','auditor'], campaign:'agt' },
+  { key:'callout_turkey', group:'sales', label:'Обзвон: розыгрыш Турция', href:'callout.html?c=turkey', icon:'phone',
+    roles:['sales','head','regional','brand','callcenter','admin','director','auditor'], campaign:'turkey' },
   { key:'callout_ldsp', group:'sales', label:'Обзвон ЛДСП, ЛХДФ', href:'callout.html?c=ldsp', icon:'phone',
     roles:['sales','head','regional','brand','callcenter','admin','director','auditor'], campaign:'ldsp' },
   { key:'callout_risk26', group:'sales', label:'Обзвон: дилеры, ОПИП', href:'callout-risk.html', icon:'phone',
@@ -1159,26 +1161,33 @@ function fmtPhone(p){
   const m = String(p || '').match(/^\+992(\d{2})(\d{3})(\d{2})(\d{2})$/);
   return m ? '+992 ' + m[1] + ' ' + m[2] + ' ' + m[3] + ' ' + m[4] : String(p || '');
 }
-function dialBtnHTML(code, block){
-  return '<button type="button" class="btn sm' + (block ? ' block' : '') + '" data-dial="' + esc(code) + '">' +
-    icon('phone') + 'Номер</button>';
+/* phone — номер уже известен (клиент без карточки 1С): тогда client_phone не вызываем */
+function dialBtnHTML(code, block, phone){
+  return '<button type="button" class="btn sm' + (block ? ' block' : '') + '" data-dial="' + esc(code) + '"' +
+    (phone === undefined ? '' : ' data-phone="' + esc(phone) + '"') + '>' + icon('phone') + 'Номер</button>';
 }
-function wireDial(root){
+/* before(кнопка) — необязательная проверка перед показом номера; false — не показываем */
+function wireDial(root, before){
   (root || document).querySelectorAll('[data-dial]').forEach(b => b.onclick = async e => {
     e.preventDefault(); e.stopPropagation();
     b.disabled = true;
-    const { data, error } = await sb.rpc('client_phone', { p_client: b.dataset.dial });
+    if(before && !(await before(b))){ b.disabled = false; return; }
+    let data = b.dataset.phone;
+    if(data === undefined){
+      const res = await sb.rpc('client_phone', { p_client: b.dataset.dial });
+      if(res.error){ b.disabled = false; toast(errText(res.error)); return; }
+      data = res.data;
+    }
     b.disabled = false;
-    if(error){ toast(errText(error)); return; }
     if(!data){ toast('Номера нет в базе'); return; }
     if(String(data).charAt(0) === '!'){ b.innerHTML = icon('phone') + 'Лимит'; b.disabled = true; toast(String(data).slice(1)); return; }
     const a = document.createElement('a');
     a.className = b.className;
-    a.href = 'tel:' + data;
+    a.href = 'tel:' + String(data).replace(/[^\d+]/g, '');
     a.innerHTML = icon('phone') + esc(fmtPhone(data));
     a.onclick = ev => ev.stopPropagation();
     b.replaceWith(a);
-    if(window.matchMedia && matchMedia('(pointer: coarse)').matches){ location.href = 'tel:' + data; return; }
+    if(window.matchMedia && matchMedia('(pointer: coarse)').matches){ location.href = a.href; return; }
     if(navigator.clipboard) navigator.clipboard.writeText(data).then(() => toast('Номер скопирован'), () => {});
   });
 }

@@ -127,10 +127,11 @@ function whoList(){
   return [EMP_BY_ID[ME.id]].filter(Boolean).concat(myTeam());
 }
 /* Ревизор всё видит и ничего не трогает. Остальным права держит RLS —
-   в интерфейсе показываем ровно то, что она пропустит. */
+   в интерфейсе показываем ровно то, что она пропустит: свой план, план своих
+   людей по цепочке, админу — любой. Директор чужой план только смотрит. */
 function mayEdit(){
   if(!canEdit()) return false;
-  return WHO === ME.id || isBossRole() || isManagerOf(WHO);
+  return WHO === ME.id || ME.role === 'admin' || isManagerOf(WHO);
 }
 function paintWho(){
   if(!mayPickWho()){ $('whoBar').hidden = true; return; }

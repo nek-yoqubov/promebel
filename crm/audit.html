@@ -53,8 +53,11 @@
 initTheme();
 const $ = id => document.getElementById(id);
 
-const AUDIT_ACTION_RU = { insert:'Создание', update:'Изменение', delete:'Удаление', view:'Просмотр' };
-const SECTION_RU = Object.assign({ view_as:'Смотреть как' }, AUDIT_TABLE_RU);
+const AUDIT_ACTION_RU = { insert:'Создание', update:'Изменение', delete:'Удаление', view:'Просмотр',
+  create:'Новая учётка', password:'Смена пароля', disable:'Отключение доступа', enable:'Возврат доступа' };
+const SECTION_RU = Object.assign({ view_as:'Смотреть как', accounts:'Учётки и пароли' }, AUDIT_TABLE_RU);
+/* записи функции crm-users: завести, сменить пароль, отключить, включить — с автором */
+const ACCOUNT_VERB = { create:'завёл учётку', password:'сменил пароль', disable:'отключил доступ', enable:'вернул доступ' };
 const SKIP_FIELDS = new Set(['id','created_at','updated_at','remind_sent_at']);
 const AUDIT_FIELD_RU = {
   status:'статус', priority:'приоритет', title:'название', due_at:'срок', assignee_id:'исполнитель',
@@ -290,9 +293,13 @@ function rowHTML(r){
 }
 function iconFor(table){
   return { tasks:'list', task_templates:'repeat', clients:'users', employees:'idcard',
-    links:'link', events:'star', activities:'checkCircle', view_as:'user' }[table] || 'file';
+    links:'link', events:'star', activities:'checkCircle', view_as:'user', accounts:'idcard' }[table] || 'file';
 }
 function describe(r){
+  if(r.table_name === 'accounts'){
+    const ch = r.changes || {};
+    return (ACCOUNT_VERB[r.action] || r.action) + ' — ' + (ch.full_name || nameOf(r.row_id));
+  }
   if(r.table_name === 'view_as'){
     const ch = r.changes || {};
     const full = ch.full_name || nameOf(r.row_id);

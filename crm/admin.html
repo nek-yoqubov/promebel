@@ -261,11 +261,20 @@ function empRow(e){
         : '') +
       (CAN_MANAGE
         ? '<button class="btn ghost sm" data-act="edit" data-id="' + esc(e.id) + '">Изменить</button>' +
-          '<button class="btn ghost sm" data-act="pwd" data-id="' + esc(e.id) + '">Пароль</button>' +
-          '<button class="btn ' + (e.is_active ? 'danger' : 'ok') + ' sm" data-act="active" data-id="' + esc(e.id) + '">' +
-            (e.is_active ? 'Отключить' : 'Включить') + '</button>'
+          (canTouch(e, true)
+            ? '<button class="btn ghost sm" data-act="pwd" data-id="' + esc(e.id) + '">Пароль</button>' : '') +
+          (canTouch(e, false)
+            ? '<button class="btn ' + (e.is_active ? 'danger' : 'ok') + ' sm" data-act="active" data-id="' + esc(e.id) + '">' +
+                (e.is_active ? 'Отключить' : 'Включить') + '</button>' : '')
         : '') +
     '</div></td></tr>';
+}
+
+/* Пароль и доступ — так же решает функция crm-users: директор не трогает админов и других директоров
+   (свой пароль менять может), отключить самого себя нельзя никому. */
+function canTouch(e, pwd){
+  if(e.id === ME.id) return pwd;
+  return ME.role === 'admin' || (e.role !== 'admin' && e.role !== 'director');
 }
 
 /* Руководителем нельзя сделать самого себя или своего же подчинённого —

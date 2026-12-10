@@ -707,6 +707,7 @@ function paintKpi(){
   box.innerHTML = parts[0];
   all.innerHTML = parts[1];
   kc.innerHTML = parts[2];
+  wireOwnList(all);
   syncSide();
 }
 
@@ -806,7 +807,10 @@ function ownItemHTML(it, isTotal){
 }
 
 function kpiOwnHTML(k){
-  const rec = ownRecord(k);
+  return kpiOwnRecHTML(ownRecord(k));
+}
+/* полный блок личного KPI одного сотрудника — так, как его видит он сам */
+function kpiOwnRecHTML(rec){
   if(!rec) return '';
   if(rec.data && rec.data.version === 2) return kpiOwnV2HTML(rec);
   const d = rec.data || {};
@@ -974,19 +978,32 @@ function kpiOwnV2HTML(rec){
   return html + '</div>';
 }
 
-/* ---------- руководителю: личные KPI всех, у кого есть таблица ---------- */
+/* ---------- руководителю: личные KPI всех, у кого есть таблица ----------
+   Строка раскрывается в полный блок — так же, как его видит сам сотрудник.
+   Какие строки открыты, помним, пока страница открыта: перерисовка их не сворачивает. */
+const OWN_OPEN = new Set();
 function kpiOwnListHTML(k){
   const list = (k.own || []).filter(Boolean);
   if(!list.length || (list.length === 1 && list[0].employee_id === WHO)) return '';
   return '<div class="sec" style="margin-left:0">Личные KPI</div>' +
     list.map(r => {
       const sum = ownListSummary(r);
-      return '<div class="acrow' + (r.employee_id === WHO ? ' me' : '') + '">' +
-        '<span class="acnm">' + esc(r.full_name) + '</span>' +
-        '<span class="acov">' + esc(sum ? sum.text : '—') + '</span>' +
-        '<span class="acpl">' + esc(sum ? sum.pct : '') + '</span>' +
-      '</div>';
+      return '<details class="ownx"' + (OWN_OPEN.has(r.employee_id) ? ' open' : '') +
+          ' data-own="' + esc(r.employee_id) + '">' +
+        '<summary class="acrow' + (r.employee_id === WHO ? ' me' : '') + '">' +
+          '<span class="acnm">' + esc(r.full_name) + '</span>' +
+          '<span class="acov">' + esc(sum ? sum.text : '—') + '</span>' +
+          '<span class="acpl">' + esc(sum ? sum.pct : '') + '</span>' +
+          '<span class="dch">' + icon('down') + '</span>' +
+        '</summary>' +
+        '<div class="ownxb">' + kpiOwnRecHTML(r) + '</div>' +
+      '</details>';
     }).join('');
+}
+function wireOwnList(box){
+  box.querySelectorAll('details.ownx').forEach(d => d.addEventListener('toggle', () => {
+    if(d.open) OWN_OPEN.add(d.dataset.own); else OWN_OPEN.delete(d.dataset.own);
+  }));
 }
 /* строка списка «Личные KPI»: старый вид — итог, v2 — первая строка первой секции */
 function ownListSummary(r){

@@ -1006,6 +1006,14 @@ body.preview .tbar{top:var(--pvh)}
 .acrow .acpl{flex:none;width:56px;text-align:right;font:700 13px 'Manrope';
   font-variant-numeric:tabular-nums;color:var(--muted)}
 .acrow .acpl.hit{color:var(--ok)}
+/* «Личные KPI» у руководителя: строка раскрывается в полный блок сотрудника */
+details.ownx{border-bottom:1px solid var(--line)}
+details.ownx:last-child{border-bottom:none}
+details.ownx>summary.acrow{border-bottom:none;cursor:pointer;list-style:none}
+details.ownx>summary::-webkit-details-marker{display:none}
+details.ownx>summary .dch{flex:none;display:flex;color:var(--muted);transition:transform .15s}
+details.ownx[open]>summary .dch{transform:rotate(180deg)}
+details.ownx>.ownxb{padding:2px 0 14px}
 @media (max-width:380px){
   .ac .acs{gap:6px}
   .ac .acc{padding:8px}

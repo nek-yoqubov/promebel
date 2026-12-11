@@ -318,8 +318,10 @@ function openEmpForm(e){
     '<div class="row2">' +
       '<div class="field">' +
         '<label class="field-label" for="fRoleSel">Роль <span class="req">*</span></label>' +
-        '<select id="fRoleSel">' + roleOptions(isNew ? 'sales' : e.role) + '</select>' +
-        '<div class="hint">Роль отвечает только за права в платформе</div>' +
+        formRoleSelect(e) +
+        '<div class="hint">' + (!isNew && e.id === ME.id
+          ? 'Свою роль поменять нельзя — чтобы случайно не снять с себя права'
+          : 'Роль отвечает только за права в платформе') + '</div>' +
       '</div>' +
       '<div class="field">' +
         '<label class="field-label" for="fBranch">Филиал</label>' +
@@ -369,11 +371,26 @@ function openEmpForm(e){
   $('fName').focus();
 }
 
+/* Роль в форме. Админа и директора заводит и назначает только админ — так же решает crm-users.
+   Свою роль не меняет никто: случайно снять с себя админа нельзя. */
+function formRoleSelect(e){
+  const cur = e ? e.role : 'sales';
+  const own = !!e && e.id === ME.id;
+  const keys = Object.keys(ROLE_RU).filter(k => own ? k === cur
+    : (ME.role === 'admin' || (k !== 'admin' && k !== 'director') || k === cur));
+  return '<select id="fRoleSel"' + (own ? ' disabled' : '') + '>' + keys.map(k =>
+    '<option value="' + k + '"' + (k === cur ? ' selected' : '') + '>' + esc(ROLE_RU[k]) + '</option>').join('') +
+    '</select>';
+}
+
 async function saveEmp(e){
   const isNew = !e;
   const full_name = $('fName').value.trim();
   const position = $('fPos').value.trim() || null;
   const role = $('fRoleSel').value;
+  if(!isNew && e.id === ME.id && role !== e.role) return mFail('Свою роль поменять нельзя');
+  if(ME.role !== 'admin' && (role === 'admin' || role === 'director') && (isNew || role !== e.role))
+    return mFail('Админа и директора назначает только администратор');
   const branch_id = $('fBranch').value ? Number($('fBranch').value) : null;
   const manager_id = $('fMgr').value || null;
   const phone = $('fPhone').value.trim() || null;

@@ -298,7 +298,8 @@ function iconFor(table){
 function describe(r){
   if(r.table_name === 'accounts'){
     const ch = r.changes || {};
-    return (ACCOUNT_VERB[r.action] || r.action) + ' — ' + (ch.full_name || nameOf(r.row_id));
+    return (ACCOUNT_VERB[r.action] || r.action) + ' — ' + (ch.full_name || nameOf(r.row_id)) +
+      (ch.login_blocked === false ? ' (вход не заблокирован)' : '');
   }
   if(r.table_name === 'view_as'){
     const ch = r.changes || {};

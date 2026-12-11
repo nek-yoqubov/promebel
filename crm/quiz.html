@@ -60,6 +60,8 @@
 .qz-fix .t b{display:block;font-size:15px;word-break:break-word;color:var(--ok)}
 .qz-fix .t span{display:block;margin-top:2px;font-size:13px;color:var(--muted);word-break:break-word}
 .qz-fix .btn{flex:none}
+.qz-fix .t b.none{color:var(--ink-2)}
+.qz-rvbar{padding:0 16px 6px}
 
 /* ---------- список опросов ---------- */
 .qz-list{margin:0 16px 24px;border:1px solid var(--line);border-radius:var(--radius);background:var(--panel);overflow:hidden}
@@ -222,6 +224,7 @@
 
   <!-- ---------- Сверка ---------- -->
   <section id="paneReview" hidden>
+    <div class="qz-rvbar"><label class="switch"><input type="checkbox" id="rvOnlyOpen" checked><span class="sl">Только без правки</span></label></div>
     <div id="reviewBody"><div class="loading">Загрузка…</div></div>
   </section>
 
@@ -260,6 +263,9 @@ let MEMBERS = [], MEMBER_BY = {};
 let RATING = [], RES_BY_VOTER = null, OPEN_VOTER = null;
 let REVIEW = null, RV_SIG = '', RV_HTML = [];   // строки сверки и то, что из них сейчас нарисовано
 const FIX_BUSY = new Map();                     // правки, которые сейчас записываются: строка → вариант
+let RV_ONLY_OPEN = true;                        // «Только без правки»: строки с правкой спрятаны
+const RV_KEEP = new Set();                      // строки, закрытые здесь только что: не прячем, чтобы видеть «внёс» и «Снять»
+const NO_ANSWER = 0;                            // правка «Ответа нет»: голоса не было, баллов нет
 let PERIOD = 'week', P_FROM = '', P_TO = '';   // дни по Душанбе, оба включительно
 let SETTINGS = null, SETTINGS_LOADED = false;
 let LOAD_SEQ = 0, LAST_LOAD = 0;
@@ -284,7 +290,12 @@ const quizEdit = () => quizFull() && !IS_PREVIEW;
   $('copyTop').onclick = copyTop;
   $('reviewBody').onchange = e => {
     const s = e.target.closest('select[data-fix]');
-    if(s && s.value) setFix(REVIEW[Number(s.dataset.fix)], Number(s.value));
+    if(s && s.value !== '') setFix(REVIEW[Number(s.dataset.fix)], Number(s.value));
+  };
+  $('rvOnlyOpen').onchange = () => {
+    RV_ONLY_OPEN = $('rvOnlyOpen').checked;
+    RV_KEEP.clear(); RV_SIG = '';
+    if(REVIEW) paintReview();
   };
   $('reviewBody').onclick = e => {
     const b = e.target.closest('[data-unfix]');
@@ -460,7 +471,7 @@ function setPeriod(key, from, to){
   $('periodText').textContent = fmtDateOnly(P_FROM) + (P_FROM === P_TO ? '' : ' — ' + fmtDateOnly(P_TO));
 }
 function reloadPeriod(){
-  RATING = []; REVIEW = null; RV_SIG = '';
+  RATING = []; REVIEW = null; RV_SIG = ''; RV_KEEP.clear();
   $('ratingBody').innerHTML = $('reviewBody').innerHTML = '<div class="loading">Загрузка…</div>';
   paintReviewCount();
   $('copyTop').hidden = true;
@@ -610,12 +621,28 @@ function paintReview(){
       }
       out += html[i];
     });
-    $('reviewBody').innerHTML = '<div class="qz-line">Откройте опрос в WhatsApp → Показать голоса и укажите, что выбрал мастер</div>' + out + '</div>';
+    $('reviewBody').innerHTML = '<div class="qz-line">Откройте опрос в WhatsApp → Показать голоса и укажите, что выбрал мастер. ' +
+      'Если мастера нет в WhatsApp ни в одном варианте — выберите «Ответа нет».</div>' +
+      '<div class="empty" id="rvNone" hidden>Строк без правки нет. Чтобы увидеть все, выключите «Только без правки».</div>' + out + '</div>';
   }
   RV_SIG = sig; RV_HTML = html;
+  paintReviewGroups();
+}
+/* строка с правкой спрятана, пока включено «Только без правки» (кроме только что закрытых здесь) */
+function rvHidden(r){ return RV_ONLY_OPEN && r.fixed_option !== null && !RV_KEEP.has(rvKey(r)); }
+/* опрос, у которого не осталось видимых строк, прячем целиком */
+function paintReviewGroups(){
+  if(!REVIEW || !REVIEW.length) return;
+  let any = false;
+  $('reviewBody').querySelectorAll('.qz-list').forEach(g => {
+    const vis = !!g.querySelector('.qz-rv:not([hidden])');
+    g.hidden = !vis;
+    any = any || vis;
+  });
+  $('rvNone').hidden = any;
 }
 function reviewRowHTML(r, i){
-  return '<div class="qz-rv" id="rv' + i + '"><div><div class="n">' + esc(ratingName(r)) + '</div>' +
+  return '<div class="qz-rv" id="rv' + i + '"' + (rvHidden(r) ? ' hidden' : '') + '><div><div class="n">' + esc(ratingName(r)) + '</div>' +
     '<div class="ph num">' + esc(phoneText(r.voter)) + '</div>' +
     '<div class="k k-' + esc(r.kind) + '">' + esc(reviewKind(r)) + '</div></div>' + reviewFixHTML(r, i) + '</div>';
 }
@@ -627,18 +654,21 @@ function reviewKind(r){
 function reviewFixHTML(r, i){
   const ed = quizEdit(), busy = FIX_BUSY.has(rvKey(r)), off = busy ? ' disabled' : '';
   if(r.fixed_option !== null)
-    return '<div class="qz-fix"><div class="t"><b>' + esc(optText(r, r.fixed_option)) + '</b><span>внёс ' +
+    return '<div class="qz-fix"><div class="t">' + (r.fixed_option === NO_ANSWER
+        ? '<b class="none">Ответа нет</b>' : '<b>' + esc(optText(r, r.fixed_option)) + '</b>') + '<span>внёс ' +
       esc(r.fixed_by || '—') + ', ' + esc(dtTz(r.fixed_at)) + '</span></div>' +
       (ed ? '<button class="btn ghost sm" data-unfix="' + i + '"' + off + '>Снять</button>' : '') + '</div>';
   if(!ed) return '<div class="no">Правки нет</div>';
   const cur = FIX_BUSY.get(rvKey(r));
   return '<select data-fix="' + i + '" aria-label="Что выбрал мастер"' + off + '><option value="">Что выбрал мастер…</option>' +
-    r.options.map((t, n) => '<option value="' + (n + 1) + '"' + (cur === n + 1 ? ' selected' : '') + '>' + esc(t) + '</option>').join('') + '</select>';
+    r.options.map((t, n) => '<option value="' + (n + 1) + '"' + (cur === n + 1 ? ' selected' : '') + '>' + esc(t) + '</option>').join('') +
+    '<option value="' + NO_ANSWER + '"' + (cur === NO_ANSWER ? ' selected' : '') + '>Ответа нет</option></select>';
 }
 async function setFix(r, option){
   const key = r && rvKey(r);
   if(!r || !quizEdit() || FIX_BUSY.has(key)) return;
   FIX_BUSY.set(key, option);
+  RV_KEEP.add(key);                       // закрытая здесь строка остаётся на виду до смены фильтра или периода
   paintReview();
   const { error } = await sb.rpc('quiz_fix_set', { p_poll: r.poll_id, p_voter: r.voter, p_option: option });
   FIX_BUSY.delete(key);
@@ -1292,6 +1322,7 @@ function rulesText(s){
   t.push(s.answer_mode === 'first'
     ? 'Ответить можно ' + until + ', засчитывается первый ответ.'
     : 'Ответ можно менять ' + until + ', засчитывается последний.');
+  t.push('Если снять голос, баллы за опрос не начисляются.');
   t.push('За правильный ответ ' + pts(n('points_correct')) + '.');
   if(n('points_wrong') < 0) t.push('За неправильный снимаем ' + pts(-n('points_wrong')) + '.');
   else if(n('points_wrong') > 0) t.push('За неправильный ' + pts(n('points_wrong')) + '.');

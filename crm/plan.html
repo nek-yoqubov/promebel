@@ -779,15 +779,24 @@ function paintKpi(){
 
   const mine = ownRecord(k);
   const parts = [kpiPersonalHTML(k) + kpiOwnHTML(k), kpiAllHTML(k) + kpiOwnListHTML(k), kpiCommonHTML(k)];
-  const at = (k.meta && k.meta.synced_at) || (mine && mine.synced_at) ||
-    ((k.own || []).find(r => r && r.synced_at) || {}).synced_at;
-  const synced = at ? ' · обновлено ' + tzTime(at) : '';
-  const cap = '<div class="hint">Данные вносятся вручную, обновляются раз в час' + esc(synced) + '</div>';
 
-  // подпись — под последним непустым блоком
+  /* Подписи — откуда цифры. Почти всё считает база из продаж 1С каждый час
+     (шоурум в :30, квартальные KPI в :32, version 2). Старый формат — личная
+     Google-таблица Орифа, её забирают в :40: подпись про неё — под её блоком,
+     чтобы не встать под цифрами из 1С. */
+  const sheet = !!mine && !(mine.data && mine.data.version === 2);
+  const at = (k.meta && k.meta.synced_at) ||
+    ((k.own || []).find(r => r && r.synced_at && r.data && r.data.version === 2) || {}).synced_at;
+  const cap = '<div class="hint">Цифры из 1С, пересчёт каждый час' +
+    esc(at ? ' · пересчитано ' + tzTime(at) : '') + '</div>';
+  const capSheet = '<div class="hint">Цифры из таблицы Орифа, обновляются каждый час' +
+    esc(sheet && mine.synced_at ? ' · обновлено ' + tzTime(mine.synced_at) : '') + '</div>';
+
+  // подпись про 1С — под последним непустым блоком; про таблицу — под личным блоком
   let last = -1;
   parts.forEach((h, i) => { if(h) last = i; });
-  if(last >= 0) parts[last] += cap;
+  if(sheet) parts[0] += capSheet;
+  if(last > 0 || (last === 0 && !sheet)) parts[last] += cap;
 
   box.innerHTML = parts[0];
   all.innerHTML = parts[1];

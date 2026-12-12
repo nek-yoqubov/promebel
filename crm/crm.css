@@ -917,6 +917,8 @@ body.preview .tbar{top:var(--pvh)}
 
 /* правая колонка: на телефоне идёт под списком, поэтому свои отступы */
 .pside{padding:0 16px 8px}
+/* разделитель колонок — только на ПК, где колонки стоят рядом */
+.psplit{display:none}
 
 /* план команды */
 /* flex, а не block: у блочных детей внутри <button> ширина считается
@@ -1014,6 +1016,14 @@ details.ownx>summary::-webkit-details-marker{display:none}
 details.ownx>summary .dch{flex:none;display:flex;color:var(--muted);transition:transform .15s}
 details.ownx[open]>summary .dch{transform:rotate(180deg)}
 details.ownx>.ownxb{padding:2px 0 14px}
+/* строка «Личных KPI» в две строки: сверху имя, процент и стрелка, ниже итог.
+   В одну строку итог вида «$1 160 676,82 из $2 400 000» не сжимается и съедал имя до «И» */
+details.ownx>summary.acrow{display:grid;grid-template-columns:minmax(0,1fr) auto auto;
+  grid-template-areas:"nm pl ch" "ov ov ov";column-gap:10px;row-gap:3px}
+details.ownx>summary .acnm{grid-area:nm}
+details.ownx>summary .acpl{grid-area:pl;width:auto}
+details.ownx>summary .dch{grid-area:ch}
+details.ownx>summary .acov{grid-area:ov;text-align:left;white-space:normal}
 @media (max-width:380px){
   .ac .acs{gap:6px}
   .ac .acc{padding:8px}
@@ -1032,12 +1042,22 @@ details.ownx>.ownxb{padding:2px 0 14px}
   .planday{padding-left:24px;padding-right:24px}
   .tlrow{padding-left:24px;padding-right:24px}
 
-  /* «Мой план»: слева день, справа команда и средний чек */
-  .pcols{display:grid;grid-template-columns:minmax(0,1fr) 340px;align-items:start}
+  /* «Мой план»: слева день, справа команда и средний чек.
+     Между ними разделитель: линия толщиной 1px, тянется мышью.
+     Ширину правой колонки (--pside-w) ставит plan.html и сам держит в пределах окна */
+  .pcols{display:grid;grid-template-columns:minmax(0,1fr) 1px var(--pside-w,340px);align-items:start}
   .pcols .pmain{min-width:0}
-  .pcols .pside{border-left:1px solid var(--line);padding:0 24px 24px;
-    min-height:calc(100vh - 120px)}
+  .pcols .psplit{display:block;align-self:stretch;position:relative;background:var(--line);
+    cursor:col-resize;touch-action:none;outline:none}
+  /* за линию можно взяться в полосе 11px, не только за сам 1px */
+  .pcols .psplit::before{content:'';position:absolute;top:0;bottom:0;left:-5px;right:-5px;z-index:2}
+  .pcols .psplit:hover,.pcols .psplit.drag,.pcols .psplit:focus-visible{
+    background:var(--brand);box-shadow:0 0 0 1px var(--brand)}
+  body.pdrag{cursor:col-resize;user-select:none}
+  .pcols .pside{padding:0 24px 24px;min-height:calc(100vh - 120px)}
   .pcols .pside .sec:first-child{margin-top:20px}
+  /* заголовки блоков справа — вровень со строками, без общего отступа .sec на ПК */
+  .pcols .pside .sec{padding-left:0;padding-right:0}
   .addwrap{padding-left:24px;padding-right:24px}
   .pitem,.sugrow,.donebox>summary{padding-left:24px;padding-right:24px}
   /* на ПК строка помещается целиком: заголовок и время в один ряд */
@@ -1048,6 +1068,10 @@ details.ownx>.ownxb{padding:2px 0 14px}
   .pside .ac .acc .acv{font-size:15px}
   .pside .acrow .acch{display:none}
   .pside .acrow .acav{min-width:88px}
+  /* «Все продавцы»: длинное имя переносится на вторую строку, дальше «…»;
+     полное имя — в подсказке. В растянутой колонке имена встают в одну строку */
+  .pside .acrow .acnm{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;
+    -webkit-line-clamp:2;line-height:1.25;overflow-wrap:anywhere}
 }
 
 /* ============================================================

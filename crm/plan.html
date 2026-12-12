@@ -39,6 +39,10 @@
       <div id="doneBox"></div>
     </div>
 
+    <div class="psplit" id="psplit" hidden role="separator" aria-orientation="vertical"
+         aria-controls="pside" aria-label="Ширина правой колонки" tabindex="0"
+         title="Потяните, чтобы изменить ширину. Двойной щелчок — как было"></div>
+
     <aside class="pside" id="pside" hidden>
       <div id="teamBox"></div>
       <div id="acBox"></div>
@@ -653,7 +657,87 @@ function syncSide(){
   if(!side) return;
   side.hidden = !['teamBox','acBox','acAllBox','kcBox']
     .some(id => $(id) && $(id).innerHTML.trim());
+  if($('psplit')) $('psplit').hidden = side.hidden;
 }
+
+/* ---------- ширина правой колонки (ПК) ----------
+   Разделитель тянется мышью; двойной щелчок — обратно 340 px.
+   Ширина запоминается в этом браузере. Запомненное не урезаем, урезаем показанное:
+   не уже 340, не шире половины окна и так, чтобы левой колонке осталось 360.
+   Пересчитываем при открытии и при каждом изменении размера окна.
+   На телефоне и планшете уже 1024 колонки стоят друг под другом — там переменная
+   ни на что не влияет, а разделитель скрыт стилями. */
+const SIDE_KEY = 'crm_plan_side_w', SIDE_MIN = 340, MAIN_MIN = 360;
+function sideSaved(){
+  try{ const v = Number(localStorage.getItem(SIDE_KEY)); return v > 0 ? v : 0; }catch(e){ return 0; }
+}
+function sideSave(w){
+  try{ w ? localStorage.setItem(SIDE_KEY, String(w)) : localStorage.removeItem(SIDE_KEY); }catch(e){}
+}
+function sideMax(){
+  const cols = document.querySelector('.pcols');
+  const room = (cols ? cols.clientWidth : innerWidth) - 1 - MAIN_MIN;   // 1 — сама линия
+  return Math.max(SIDE_MIN, Math.floor(Math.min(innerWidth / 2, room)));
+}
+function sideClamp(w){ return Math.round(Math.min(Math.max(w, SIDE_MIN), sideMax())); }
+function sideApply(w){
+  const cols = document.querySelector('.pcols'), sp = $('psplit');
+  if(!cols) return;
+  const shown = w ? sideClamp(w) : SIDE_MIN;
+  if(w) cols.style.setProperty('--pside-w', shown + 'px');
+  else cols.style.removeProperty('--pside-w');
+  if(sp){
+    sp.setAttribute('aria-valuemin', SIDE_MIN);
+    sp.setAttribute('aria-valuemax', sideMax());
+    sp.setAttribute('aria-valuenow', shown);
+  }
+}
+(function wireSplit(){
+  const sp = $('psplit'), side = $('pside');
+  if(!sp || !side) return;
+  let x0 = 0, w0 = 0, cur = 0, drag = false;
+  sideApply(sideSaved());
+  // пересчёт и на окно, и на сами колонки: при первом расчёте левого меню CRM
+  // ещё нет, колонки шире, чем станут, — предел вышел бы больше нужного
+  addEventListener('resize', () => sideApply(sideSaved()));
+  if(window.ResizeObserver){
+    new ResizeObserver(() => { if(!drag) sideApply(sideSaved()); })
+      .observe(document.querySelector('.pcols'));
+  }
+
+  sp.addEventListener('pointerdown', e => {
+    if(e.button !== 0) return;
+    e.preventDefault();
+    drag = true;
+    x0 = e.clientX; w0 = cur = Math.round(side.getBoundingClientRect().width);
+    sp.setPointerCapture(e.pointerId);
+    sp.classList.add('drag'); document.body.classList.add('pdrag');
+  });
+  sp.addEventListener('pointermove', e => {
+    if(!drag) return;
+    cur = sideClamp(w0 + (x0 - e.clientX));   // влево — правая колонка шире
+    sideApply(cur);
+  });
+  const end = () => {
+    if(!drag) return;
+    drag = false;
+    sp.classList.remove('drag'); document.body.classList.remove('pdrag');
+    if(cur !== w0) sideSave(cur);
+  };
+  sp.addEventListener('pointerup', end);
+  sp.addEventListener('pointercancel', end);
+  sp.addEventListener('lostpointercapture', end);
+  sp.addEventListener('dblclick', () => { sideSave(0); sideApply(0); });
+  // с клавиатуры: стрелки по 20 px, Home — как было
+  sp.addEventListener('keydown', e => {
+    if(e.key === 'Home'){ e.preventDefault(); sideSave(0); sideApply(0); return; }
+    const d = e.key === 'ArrowLeft' ? 20 : e.key === 'ArrowRight' ? -20 : 0;
+    if(!d) return;
+    e.preventDefault();
+    const w = sideClamp(side.getBoundingClientRect().width + d);
+    sideSave(w); sideApply(w);
+  });
+})();
 
 /* ============================================================
    KPI МЕСЯЦА
@@ -992,7 +1076,7 @@ function kpiOwnListHTML(k){
       return '<details class="ownx"' + (OWN_OPEN.has(r.employee_id) ? ' open' : '') +
           ' data-own="' + esc(r.employee_id) + '">' +
         '<summary class="acrow' + (r.employee_id === WHO ? ' me' : '') + '">' +
-          '<span class="acnm">' + esc(r.full_name) + '</span>' +
+          '<span class="acnm" title="' + esc(r.full_name) + '">' + esc(r.full_name) + '</span>' +
           '<span class="acov">' + esc(sum ? sum.text : '—') + '</span>' +
           '<span class="acpl">' + esc(sum ? sum.pct : '') + '</span>' +
           '<span class="dch">' + icon('down') + '</span>' +
@@ -1030,7 +1114,7 @@ function kpiAllHTML(k){
       const plan = Number(r.plan) || 0, sold = Number(r.sold) || 0;
       const pct = plan ? Math.round(sold / plan * 100) : null;
       return '<div class="acrow' + (r.employee_id === WHO ? ' me' : '') + '">' +
-        '<span class="acnm">' + esc(r.full_name) + '</span>' +
+        '<span class="acnm" title="' + esc(r.full_name) + '">' + esc(r.full_name) + '</span>' +
         '<span class="acav">' + esc(usd(sold)) + '</span>' +
         '<span class="acpl' + (pct !== null && pct >= 100 ? ' hit' : '') + '">' +
           (pct === null ? '—' : pct + '%') + '</span>' +

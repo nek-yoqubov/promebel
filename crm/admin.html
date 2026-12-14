@@ -102,19 +102,18 @@ initTheme();
 
 const $ = id => document.getElementById(id);
 let REGIONS = [];
-let CAN_MANAGE = false;
+let CAN_MANAGE = false, CAN_EDIT = false;
 
 (async () => {
   if(!await requireAuth()) return;
   // список сотрудников открыт админу, директору и HR;
-  // заводить людей, менять доступы и филиалы могут только админ с директором
+  // заводить людей, менять пароль и доступ могут админ и директор (через crm-users);
+  // данные сотрудника, филиалы и регионы правит только админ — так решает база (admin_write)
   if(!isBossRole() && ME.role !== 'hr'){ location.replace('index.html'); return; }
   CAN_MANAGE = isBossRole();
-  if(!CAN_MANAGE){
-    document.querySelector('#seg [data-pane="br"]').hidden = true;
-    $('addEmp').hidden = true;
-    
-  }
+  CAN_EDIT = ME.role === 'admin';
+  if(!CAN_EDIT) document.querySelector('#seg [data-pane="br"]').hidden = true;
+  if(!CAN_MANAGE) $('addEmp').hidden = true;
 
   await renderShell({ title:'Сотрудники', tab:'admin' });
   $('searchIcon').innerHTML = icon('search');
@@ -259,9 +258,10 @@ function empRow(e){
       (ME.role === 'admin' && e.id !== ME.id && e.is_active
         ? '<button class="btn ghost sm" data-act="viewas" data-id="' + esc(e.id) + '">Смотреть как</button>'
         : '') +
+      (CAN_EDIT
+        ? '<button class="btn ghost sm" data-act="edit" data-id="' + esc(e.id) + '">Изменить</button>' : '') +
       (CAN_MANAGE
-        ? '<button class="btn ghost sm" data-act="edit" data-id="' + esc(e.id) + '">Изменить</button>' +
-          (canTouch(e, true)
+        ? (canTouch(e, true)
             ? '<button class="btn ghost sm" data-act="pwd" data-id="' + esc(e.id) + '">Пароль</button>' : '') +
           (canTouch(e, false)
             ? '<button class="btn ' + (e.is_active ? 'danger' : 'ok') + ' sm" data-act="active" data-id="' + esc(e.id) + '">' +
@@ -422,7 +422,7 @@ async function saveEmp(e){
   if($('fErp')) rec.erp_manager = $('fErp').value.trim() || null;
 
   mBusy(true, 'Сохраняем…');
-  const { error } = await sb.from('employees').update(rec).eq('id', e.id);
+  const error = rowsError(await sb.from('employees').update(rec).eq('id', e.id).select('id'));
   if(error){ mBusy(false, 'Сохранить'); return mFail(errText(error, 'update')); }
 
   closeModal();
@@ -542,12 +542,12 @@ function openBranchForm(b){
       const name = $('bName').value.trim();
       if(!name) return mFail('Впишите название филиала');
       mBusy(true, 'Сохраняем…');
-      const { error } = await sb.from('branches').update({
+      const error = rowsError(await sb.from('branches').update({
         name,
         region_id: $('bRegion').value ? Number($('bRegion').value) : null,
         address: $('bAddr').value.trim() || null,
         is_active: $('bActive').checked
-      }).eq('id', b.id);
+      }).eq('id', b.id).select('id'));
       if(error){ mBusy(false, 'Сохранить'); return mFail(errText(error, 'update')); }
       closeModal();
       await loadAll(); paintBranches(); paintEmployees();

@@ -82,11 +82,13 @@ let WA_SETTINGS = {};
 })();
 
 /* ============================================================
-   ПРАВА: ревизор и «Смотреть как» — только чтение
+   ПРАВА: ревизор и «Смотреть как» — только чтение.
+   Директора смотрят всё, но не правят — как в базе: дежурства правят
+   админ и head (wa_duty: edit), настройки — админ (settings: edit).
    ============================================================ */
 function waReadOnly(){ return isAuditor() || IS_PREVIEW; }
-function canManageDuty(){ return !waReadOnly() && ['admin','director','head'].includes(ME.role); }
-function canManageSettings(){ return !waReadOnly() && ['admin','director'].includes(ME.role); }
+function canManageDuty(){ return !waReadOnly() && ['admin','head'].includes(ME.role); }
+function canManageSettings(){ return !waReadOnly() && ME.role === 'admin'; }
 
 /* ============================================================
    ВКЛАДКИ
@@ -400,7 +402,7 @@ async function saveDuty(day){
   paintDuty();
 }
 async function clearDuty(day){
-  const { error } = await sb.from('wa_duty').delete().eq('day', day);
+  const error = rowsError(await sb.from('wa_duty').delete().eq('day', day).select('day'), true);
   if(error) return toast(errText(error, 'update'));
   delete DUTY_BY_DAY[day];
   toast('Убрано');
@@ -479,7 +481,7 @@ async function saveSettings(){
   });
 
   $('setSave').disabled = true; $('setSave').textContent = 'Сохраняем…';
-  const { error } = await sb.from('settings').update({ value }).eq('key', 'wa');
+  const error = rowsError(await sb.from('settings').update({ value }).eq('key', 'wa').select('key'));
   $('setSave').disabled = false; $('setSave').textContent = 'Сохранить';
   if(error){ msg.className = 'msg err'; msg.textContent = errText(error, 'update'); return; }
   msg.className = 'msg ok'; msg.textContent = 'Сохранено';

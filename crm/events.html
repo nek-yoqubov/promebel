@@ -189,7 +189,8 @@ function closeDetail(){
 }
 
 function canEditEvent(e){ return !isAuditor() && (CAN_EVENTS || (e && e.owner_id === ME.id)); }
-function canDeleteEvent(e){ return !isAuditor() && !!e && (isBossRole() || e.created_by === ME.id); }
+// удаляет админ или автор — как в базе (events: remove)
+function canDeleteEvent(e){ return !isAuditor() && !!e && (ME.role === 'admin' || e.created_by === ME.id); }
 function visibleWhoText(e){
   const roles = e.visible_roles || [], people = e.visible_to || [];
   if(!roles.length && !people.length) return 'Все';
@@ -422,7 +423,7 @@ function cancelEvent(e){
 function removeEvent(e){
   confirmBox('Удалить событие?', '«' + e.title + '» пропадёт из календаря и списков без возможности восстановить.',
     'Удалить', async () => {
-      const { error } = await sb.from('events').delete().eq('id', e.id);
+      const error = rowsError(await sb.from('events').delete().eq('id', e.id).select('id'), true);
       if(error) return toast(errText(error));
       toast('Событие удалено');
       closeDetail();

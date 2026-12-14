@@ -324,6 +324,15 @@ function errText(e, ctx){
   if(/JWT|token is expired/i.test(m)) return 'Сессия истекла, войдите заново';
   return m;
 }
+/* Update и delete без прав база не отклоняет: меняет 0 строк и молчит, а страница писала «Сохранено».
+   Где это важно, запрос просит строки обратно (.select('id')), и пустой ответ считаем ошибкой.
+   Строки возвращаются, только если запись видна тому, кто правит, — ставить там, где он её видит.
+   0 строк бывает и тогда, когда запись только что удалил кто-то другой. */
+function rowsError(res, del){
+  if(res.error) return res.error;
+  if(res.data && res.data.length) return null;
+  return { message: (del ? 'Не удалено' : 'Не сохранено') + ': нет прав или запись уже удалена' };
+}
 
 /* ============================================================
    АВТОРИЗАЦИЯ И ПРОФИЛЬ
@@ -634,7 +643,7 @@ const SECTIONS = [
   { key:'dash',    group:'control', label:'Панель руководителя', href:'dashboard.html',   icon:'chart',
     roles:['admin','director','auditor','head','regional'], orBoss:true },
   { key:'audit',   group:'control', label:'Журнал действий',href:'audit.html',            icon:'history',
-    roles:['admin','director'] },
+    roles:['admin'] },
   { key:'preview', group:'control', label:'Проверка ролей', href:'preview.html',          icon:'layers',
     roles:['admin'] }
 ];

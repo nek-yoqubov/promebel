@@ -40,7 +40,7 @@ let CAN_EDIT = false;
 
 (async () => {
   if(!await requireAuth()) return;
-  CAN_EDIT = isBossRole();
+  CAN_EDIT = ME.role === 'admin';   // в базе ссылки правит только админ (links: manage)
 
   await renderShell({
     title:'Ссылки и планы',
@@ -122,7 +122,7 @@ function cardHTML(l){
 }
 
 /* ============================================================
-   ФОРМА — только админ и директор
+   ФОРМА — только админ
    ============================================================ */
 function openForm(l){
   const isNew = !l;
@@ -218,7 +218,7 @@ async function save(l){
   mBusy(true, 'Сохраняем…');
   let error;
   if(l){
-    ({ error } = await sb.from('links').update(row).eq('id', l.id));
+    error = rowsError(await sb.from('links').update(row).eq('id', l.id).select('id'));
   }else{
     row.created_by = ME.id;
     ({ error } = await sb.from('links').insert(row));
@@ -234,7 +234,7 @@ function removeLink(l){
     'Если нужно только спрятать — снимите галочку «Ссылка включена».</p>',
     'Удалить', async () => {
       mBusy(true, 'Удаляем…');
-      const { error } = await sb.from('links').delete().eq('id', l.id);
+      const error = rowsError(await sb.from('links').delete().eq('id', l.id).select('id'), true);
       if(error){ mBusy(false, 'Удалить'); return mFail(errText(error)); }
       closeModal();
       await load();

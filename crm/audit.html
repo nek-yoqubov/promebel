@@ -105,7 +105,8 @@ let SLEEP = {};
 
 (async () => {
   if(!await requireAuth()) return;
-  if(!isBossRole()){ location.replace('index.html'); return; }
+  // журнал в базе читает только админ (audit_log: boss_read = is_admin)
+  if(ME.role !== 'admin'){ location.replace('index.html'); return; }
   await renderShell({ title:'Журнал действий', tab:'audit' });
 
   $('fClose').innerHTML = icon('x');
@@ -392,7 +393,7 @@ async function saveSettings(){
   if(bad){ msg.className = 'msg err'; msg.textContent = 'Впишите число дней для каждого вида'; return; }
 
   $('setSave').disabled = true; $('setSave').textContent = 'Сохраняем…';
-  const { error } = await sb.from('settings').update({ value: val }).eq('key', 'sleeping_days');
+  const error = rowsError(await sb.from('settings').update({ value: val }).eq('key', 'sleeping_days').select('key'));
   $('setSave').disabled = false; $('setSave').textContent = 'Сохранить';
   if(error){ msg.className = 'msg err'; msg.textContent = errText(error, 'update'); return; }
   msg.className = 'msg ok'; msg.textContent = 'Сохранено';

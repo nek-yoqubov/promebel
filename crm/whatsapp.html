@@ -423,6 +423,7 @@ async function loadSettings(){
   paintSettings();
 }
 let SET_DAYS = [];
+const AUTO_MODES = { off: 'Выключен', test: 'Тест — только тестовым номерам', all: 'Всем клиентам' };
 function paintSettings(){
   SET_DAYS = Array.isArray(WA_SETTINGS.work_days) && WA_SETTINGS.work_days.length
     ? WA_SETTINGS.work_days.slice() : [1, 2, 3, 4, 5, 6];
@@ -434,6 +435,8 @@ function paintSettings(){
       '<div class="field"><label class="field-label" for="setEnd">Конец рабочего дня</label>' +
         '<input id="setEnd" type="time" value="' + esc((WA_SETTINGS.work_end || '18:00').slice(0, 5)) + '"></div>' +
     '</div>' +
+    '<div class="field"><label class="field-label" for="setEndSun">Конец рабочего дня в воскресенье</label>' +
+      '<input id="setEndSun" type="time" value="' + esc((WA_SETTINGS.work_end_sun || WA_SETTINGS.work_end || '18:00').slice(0, 5)) + '"></div>' +
     '<div class="field"><label class="field-label">Рабочие дни</label>' +
       '<div class="wdays" id="setDays"></div></div>' +
     '<div class="row2">' +
@@ -444,6 +447,16 @@ function paintSettings(){
         '<input id="setGap" class="num" type="number" min="1" max="72" value="' +
           esc(WA_SETTINGS.gap_hours != null ? WA_SETTINGS.gap_hours : 6) + '"></div>' +
     '</div>' +
+    '<div class="field"><label class="field-label" for="setAuto">Автоответ в нерабочее время</label>' +
+      '<select id="setAuto">' + Object.keys(AUTO_MODES).map(m =>
+        '<option value="' + m + '"' + (m === (WA_SETTINGS.auto_mode || 'off') ? ' selected' : '') + '>' +
+        esc(AUTO_MODES[m]) + '</option>').join('') + '</select></div>' +
+    '<div class="field"><label class="field-label" for="setAutoText">Текст автоответа</label>' +
+      '<textarea id="setAutoText" rows="9" maxlength="2000">' + esc(WA_SETTINGS.auto_text || '') + '</textarea>' +
+      '<div class="hint">Часы подставятся сами: {начало}, {конец}, {конец вс}</div></div>' +
+    '<div class="field"><label class="field-label" for="setAutoTest">Тестовые номера, каждый с новой строки</label>' +
+      '<textarea id="setAutoTest" rows="2" inputmode="tel">' + esc((WA_SETTINGS.auto_test_phones || []).join('\n')) + '</textarea>' +
+      '<div class="hint">В режиме «Тест» отвечаем только им, в любое время</div></div>' +
     '<button class="btn" id="setSave">Сохранить</button>' +
     '<div class="msg err" id="setMsg"></div>';
 
@@ -466,15 +479,35 @@ async function saveSettings(){
   if(!$('setStart').value || !$('setEnd').value){
     msg.className = 'msg err'; msg.textContent = 'Укажите начало и конец рабочего дня'; return;
   }
+  const endSun = $('setEndSun').value || $('setEnd').value;
+  if($('setEnd').value <= $('setStart').value || endSun <= $('setStart').value){
+    msg.className = 'msg err'; msg.textContent = 'Конец рабочего дня должен быть позже начала'; return;
+  }
   if(!SET_DAYS.length){
     msg.className = 'msg err'; msg.textContent = 'Отметьте хотя бы один рабочий день'; return;
   }
   if(!late || late < 1){ msg.className = 'msg err'; msg.textContent = 'Укажите порог опоздания в минутах'; return; }
   if(!gap || gap < 1){ msg.className = 'msg err'; msg.textContent = 'Укажите паузу для нового обращения в часах'; return; }
 
+  const mode = $('setAuto').value, autoText = $('setAutoText').value.trim();
+  const testPhones = $('setAutoTest').value.split(/[\n,;]+/).map(x => x.trim()).filter(Boolean);
+  if(testPhones.some(x => phoneDigits(x).length < 9)){
+    msg.className = 'msg err'; msg.textContent = 'Проверьте тестовые номера: нужно не меньше 9 цифр'; return;
+  }
+  if(mode !== 'off' && !autoText){ msg.className = 'msg err'; msg.textContent = 'Напишите текст автоответа'; return; }
+  if(mode === 'test' && !testPhones.length){
+    msg.className = 'msg err'; msg.textContent = 'Для режима «Тест» впишите хотя бы один номер'; return;
+  }
+  if(mode === 'all' && WA_SETTINGS.auto_mode !== 'all' &&
+     !confirm('Включить автоответ для всех клиентов, которые пишут в нерабочее время?')) return;
+
   const value = Object.assign({}, WA_SETTINGS, {
     work_start: $('setStart').value,
     work_end: $('setEnd').value,
+    work_end_sun: endSun,
+    auto_mode: mode,
+    auto_text: autoText,
+    auto_test_phones: testPhones,
     work_days: SET_DAYS.slice(),
     late_min: late,
     gap_hours: gap

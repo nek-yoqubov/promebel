@@ -62,6 +62,7 @@ const qs = new URLSearchParams(location.search);
 /* День плана — строка «ГГГГ-ММ-ДД» по Душанбе: plan_date в базе живёт
    в той же зоне, и считать его по часам устройства нельзя. */
 let WHO = '';
+let VIEWERS = [];          // кто смотрит все планы, как директор: список viewers_plan
 let DAY = tzYmd();
 let ITEMS = [], EARLIER = [];
 let SUGGEST = null;        // {id, num} — чип «Счётчик» под только что добавленным пунктом
@@ -78,6 +79,8 @@ const WD = ['вс','пн','вт','ср','чт','пт','сб'];
   if(!await requireAuth()) return;
   await renderShell({ title:'Мой план', tab:'plan' });
   WHO = ME.id;
+  const vw = await sb.from('settings').select('value').eq('key', 'viewers_plan').maybeSingle();
+  VIEWERS = (vw.data && vw.data.value && vw.data.value.ids) || [];
 
   $('prev').innerHTML = icon('arrowLeft');
   $('next').innerHTML = icon('arrowLeft');
@@ -120,10 +123,10 @@ const WD = ['вс','пн','вт','ср','чт','пт','сб'];
    Руководитель смотрит подчинённого; менять может то же, что и база.
    ============================================================ */
 function myTeam(){ return EMPS.filter(e => e.manager_id === ME.id); }
-/* Всех подряд смотрят только директор, админ, главный менеджер и ревизор.
+/* Всех подряд смотрят только директор, админ, главный менеджер, ревизор и люди из списка viewers_plan.
    Региональному, как и остальным, открыты свой план и подчинённые. */
 function seesEveryone(){
-  return isBossRole() || ['head','auditor'].includes(ME.role);
+  return isBossRole() || ['head','auditor'].includes(ME.role) || VIEWERS.includes(ME.id);
 }
 function mayPickWho(){ return seesEveryone() || hasTeam(); }
 function whoList(){
@@ -132,7 +135,7 @@ function whoList(){
 }
 /* Ревизор всё видит и ничего не трогает. Остальным права держит RLS —
    в интерфейсе показываем ровно то, что она пропустит: свой план, план своих
-   людей по цепочке, админу — любой. Директор чужой план только смотрит. */
+   людей по цепочке, админу — любой. Директор и люди из viewers_plan чужой план только смотрят. */
 function mayEdit(){
   if(!canEdit()) return false;
   return WHO === ME.id || ME.role === 'admin' || isManagerOf(WHO);

@@ -56,7 +56,7 @@ const $ = id => document.getElementById(id);
    Суммы и покупки берёт из 1С функция crm.callout_list — в CRM они не хранятся. */
 const CAMPAIGN = (new URLSearchParams(location.search).get('c') || 'oct26').replace(/[^a-z0-9_]/gi, '');
 const MENU_KEY = CAMPAIGN === 'oct26' ? 'callout' : 'callout_' + CAMPAIGN;
-const SECTION_ROLES = ['sales','head','regional','brand','callcenter','admin','director','auditor'];
+const SECTION_ROLES = ['sales','head','regional','brand','callcenter','admin','director','auditor','hr'];
 const CALL_RES_RU = { reached:'Дозвонился', no_answer:'Не взял', promised:'Обещал прийти', refused:'Отказ' };
 const CALL_RES_CLS = { reached:'info', no_answer:'muted', promised:'ok', refused:'late' };
 const CALL_REASONS = ['Придёт на этой неделе', 'Сейчас нет денег', 'Ждёт заказ / объект', 'Купил в другом месте',
@@ -70,6 +70,7 @@ const FILTERS = [
 
 let CFG = {};               // настройки обзвона: период, коды менеджеров
 let BOSSES = [];            // кто управляет — общий список с «Розыгрышем»
+let VIEWERS = [];           // кто смотрит все обзвоны, как директор: список viewers_callout
 let STAFF = [];             // сотрудники с кодом 1С: нужен, чтобы назвать продавца по коду
 let TAB = '';
 let ROWS = null;            // строки crm.callout_list
@@ -83,18 +84,27 @@ let FILTER = '', SELLER = '', SEL = new Set();
   await loadEmployees();
   $('searchIcon').outerHTML = icon('search');
 
-  const [cfg, raffle, staff, camps] = await Promise.all([
+  const [cfg, raffle, viewers, staff, camps] = await Promise.all([
     sb.from('settings').select('value').eq('key', 'callout_' + CAMPAIGN).maybeSingle(),
     sb.from('settings').select('value').eq('key', 'raffle_labo').maybeSingle(),
+    sb.from('settings').select('value').eq('key', 'viewers_callout').maybeSingle(),
     sb.from('employees').select('id,full_name,role,position,erp_manager').eq('is_active', true),
     sb.rpc('callout_campaigns')
   ]);
+  /* В ссылке не сказано, какой обзвон (кнопка утренней сводки в Telegram), а обзвон по умолчанию уже
+     закрыт — открываем действующий, с той же вкладкой. Закрытый доступен по прямой ссылке ?c=oct26. */
+  const qs = new URLSearchParams(location.search);
+  if(!qs.get('c') && Array.isArray(camps.data) && !camps.data.some(c => c.campaign === CAMPAIGN)){
+    const live = camps.data.find(c => c.kind !== 'risk' && /^callout\.html\?c=/.test(c.href || ''));
+    if(live){ location.replace(live.href + (qs.get('tab') ? '&tab=' + encodeURIComponent(qs.get('tab')) : '')); return; }
+  }
   CFG = (cfg.data && cfg.data.value) || {};
   if(CAMPAIGN !== 'oct26' && CFG.title){ document.querySelector('.pagehead h1').textContent = CFG.title; document.title = 'PRO MEBEL CRM — ' + CFG.title; }
   BOSSES = (raffle.data && raffle.data.value && raffle.data.value.bosses) || [];
+  VIEWERS = (viewers.data && viewers.data.value && viewers.data.value.ids) || [];
   STAFF = staff.data || [];
   /* кто звонит — сразу видит тех, кому ещё не звонили; директор, ревизор и руководитель обзвона — всех */
-  if(!isAuditor() && ME.role !== 'director' && !isBoss()) FILTER = 'fresh';
+  if(!isViewer()) FILTER = 'fresh';
   paintState();
   paintOther(camps.data || []);
   paintSeg();
@@ -110,10 +120,11 @@ let FILTER = '', SELLER = '', SEL = new Set();
    ПРАВА — повторяют RLS, только чтобы прятать лишние кнопки.
    Роли как в «Розыгрыше»: управляют люди из списка bosses и администратор.
    ============================================================ */
-// директор, как ревизор, только смотрит
-function readOnly(){ return isAuditor() || IS_PREVIEW || (!!ME && ME.role === 'director'); }
+// директор и люди из списка viewers_callout, как ревизор, только смотрят
+function inViewers(){ return !!ME && VIEWERS.includes(ME.id); }
+function readOnly(){ return isAuditor() || IS_PREVIEW || (!!ME && ME.role === 'director') || (inViewers() && !isBoss()); }
 function isBoss(){ return !!ME && ME.role !== 'director' && (ME.role === 'admin' || BOSSES.includes(ME.id)); }
-function isViewer(){ return isBoss() || isBossRole() || isAuditor(); }
+function isViewer(){ return isBoss() || isBossRole() || isAuditor() || inViewers(); }
 function canManage(){ return isBoss() && !readOnly(); }
 /* менеджер видит только своих — значит, любой его клиент свой */
 function canCall(){ return !readOnly() && (isBoss() || !isViewer()); }
@@ -135,7 +146,7 @@ function paintSeg(){
 }
 function showTab(t){
   TAB = t;
-  history.replaceState(null, '', 'callout.html?' + (CAMPAIGN !== 'oct26' ? 'c=' + CAMPAIGN + '&' : '') + 'tab=' + t);
+  history.replaceState(null, '', 'callout.html?c=' + CAMPAIGN + '&tab=' + t);
   document.querySelectorAll('#seg button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
   $('paneList').hidden = t !== 'list';
   $('paneDist').hidden = t !== 'dist';

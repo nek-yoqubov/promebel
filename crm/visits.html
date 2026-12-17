@@ -79,6 +79,7 @@ let TAB = 'plan', ROWS = [], SEQ = 0, DSEQ = 0, CUR = null, CARD = { planned:[],
 
 const canWrite = () => ACC.write && !IS_PREVIEW;
 const canPlan = () => ACC.plan && !IS_PREVIEW;
+const canDelete = () => ME.role === 'admin' && !IS_PREVIEW;   // база проверяет то же в visit_report_delete
 const today = () => tzYmd();
 function dayLabel(d){
   const t = today();
@@ -100,11 +101,12 @@ function outcomeText(v){
   const { data, error } = await sb.rpc('visits_access');
   if(error || !data || !(data.write || data.view_all)){ location.replace('index.html'); return; }
   ACC = data;
-  const addLabel = canPlan() ? 'В план' : canWrite() ? 'Визит' : '';
+  const both = canPlan() && canWrite();   // Толиб: и ставит план, и ездит сам
+  const addLabel = both ? 'Добавить' : canPlan() ? 'В план' : canWrite() ? 'Визит' : '';
   await renderShell({ title:'Визиты', tab:'visits',
     actions: addLabel ? '<button class="ib" id="add" aria-label="' + addLabel + '">' + icon('plus') + '</button>' : '' });
   if(addLabel){
-    const add = () => canPlan() ? openPlan(null) : openPick();
+    const add = () => both ? openChoice() : canPlan() ? openPlan(null) : openPick();
     $('add').onclick = add;
     $('addPc').hidden = false;
     $('addPc').textContent = addLabel;
@@ -177,7 +179,7 @@ function paintList(){
       if(x.r.plan_day !== day){ day = x.r.plan_day; html += '<div class="sec">' + esc(dayLabel(day)) + '</div>'; }
       html += row(x);
     });
-    if(!rows.length) html = '<div class="empty">' + (canPlan() ? 'План пуст. Нажмите «В план», чтобы поставить визит.'
+    if(!rows.length) html = '<div class="empty">' + (canPlan() ? 'План пуст. Нажмите «' + (canWrite() ? 'Добавить' : 'В план') + '», чтобы поставить визит.'
       : canWrite() ? 'В плане пока никого нет. Визит вне плана можно записать кнопкой «Визит».' : 'План пока пуст') + '</div>';
   }else if(TAB === 'done'){
     html = ROWS.map((r, i) => rowHTML(i, r.client_name, fmtDateOnly(r.visit_day), false,
@@ -265,6 +267,7 @@ function paintCard(){
           kv('Ехать снова', v.next_day ? fmtDateOnly(v.next_day) : 'не нужно') +
         '</dl>' + (v.comment ? '<div class="text-block" style="margin-top:10px">' + esc(v.comment) + '</div>' : '') +
         '<div class="hint">Записал: ' + esc(v.employee_name) + ', ' + esc(fmtDateTime(v.reported_at)) + '</div>' +
+        (canDelete() ? '<div class="btn-row" style="margin-top:10px"><button class="btn sm ghost" data-kill="' + v.id + '">Удалить отчёт</button></div>' : '') +
         (canWrite() && v.can_fix ? '<div class="btn-row" style="margin-top:10px"><button class="btn sm ghost" data-fix="' + v.id + '">Исправить</button></div>' : '') +
       '</div>';
     }).join('') || '<div class="empty">Визитов ещё не было</div>');
@@ -275,6 +278,17 @@ function paintCard(){
   if($('cPlan')) $('cPlan').onclick = () => openPlan(CUR);
   on('rep', id => openReport(CUR, by(CARD.planned, id)));
   on('fix', id => openReport(CUR, by(CARD.done, id)));
+  on('kill', id => {
+    const v = by(CARD.done, id);
+    confirmBox('Удалить отчёт?', v.client_name + ', ' + fmtDateOnly(v.visit_day) + ', записал: ' + v.employee_name +
+      '. Ответы вернуть нельзя, они останутся только в журнале действий. ' +
+      (v.plan_day ? 'Сам визит вернётся в план на ' + fmtDateOnly(v.plan_day) + '. ' : 'Визит был вне плана, он исчезнет из истории. ') +
+      'Дата «ехать снова» из этого отчёта уйдёт из плана.', 'Удалить', async () => {
+      const { data, error } = await sb.rpc('visit_report_delete', { p_id: v.id });
+      if(error){ const t = errText(error); if(t) toast(t); } else toast(data === 'planned' ? 'Отчёт удалён, визит снова в плане' : 'Отчёт удалён');
+      refresh();
+    });
+  });
   on('move', id => openMove(by(CARD.planned, id)));
   on('del', id => {
     const r = by(CARD.planned, id);
@@ -313,6 +327,13 @@ function wireClientPick(onPick, own){
 const PICK_HTML = '<div class="f-search">' + icon('search') + '<input id="vcQ" type="search" placeholder="Имя клиента" autocomplete="off"></div>' +
   '<div class="rows" id="vcList" style="margin-top:8px"></div>';
 
+function openChoice(){
+  modalOpen({ title:'Что добавить?', sheet:true, bodyHTML:
+    '<div class="btn-row"><button class="btn" id="chPlan" style="flex:1">Поставить в план</button>' +
+    '<button class="btn" id="chSelf" style="flex:1">Записать свой визит</button></div>' });
+  $('chPlan').onclick = () => openPlan(null);
+  $('chSelf').onclick = openPick;
+}
 /* визит вне плана: сначала клиент, потом отчёт */
 async function openPick(){
   const { data } = await sb.rpc('visit_clients', { p_employee: ME.id });

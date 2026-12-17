@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>PRO MEBEL CRM — Визиты</title>
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#11131a">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="crm.css">
+<style>
+/* на телефоне карточка открывается поверх списка — подсказка «выберите клиента» не нужна */
+@media(max-width:1023px){#dPlaceholder{display:none}}
+.split .col-list .sec,.split .col-list .toolbar{padding-left:0;padding-right:0;margin-left:16px;margin-right:16px}
+.split .col-detail .sec{padding-left:0;padding-right:0;margin-left:16px;margin-right:16px}
+.split .col-detail .panel{margin-left:16px;margin-right:16px}
+</style>
+</head>
+<body>
+<main class="main" id="main">
+  <div class="split">
+    <div class="col-list">
+      <div class="pagehead"><h1>Визиты</h1>
+        <button class="btn sm" id="addPc" hidden></button></div>
+
+      <div class="seg" id="tabs">
+        <button class="on" data-t="plan">План</button>
+        <button data-t="done">История</button>
+        <button data-t="clients">Клиенты</button>
+      </div>
+      <div class="toolbar" id="barEmp" hidden><select id="fEmp" class="grow" aria-label="Менеджер"></select></div>
+      <div id="barDates" hidden>
+        <div class="chips" id="fPer">
+          <button type="button" class="chip" data-p="7">7 дней</button>
+          <button type="button" class="chip on" data-p="30">30 дней</button>
+          <button type="button" class="chip" data-p="90">3 месяца</button>
+          <button type="button" class="chip" data-p="">Всё время</button>
+        </div>
+        <div class="toolbar">
+          <input id="fFrom" type="date" class="grow" aria-label="С какого дня">
+          <input id="fTo" type="date" class="grow" aria-label="По какой день">
+        </div>
+      </div>
+      <div class="toolbar" id="barQ" hidden><input id="fQ" type="search" class="grow" placeholder="Имя клиента из списка" autocomplete="off"></div>
+
+      <div class="rows" id="list"><div class="loading">Загрузка…</div></div>
+    </div>
+
+    <div class="col-detail">
+      <div class="empty" id="dPlaceholder">Выберите клиента — откроется его история</div>
+      <div class="layer" id="detail" hidden>
+        <div class="lhead">
+          <button class="ib" id="dBack" aria-label="Назад"></button>
+          <span class="tt" id="dHeadTitle"></span>
+        </div>
+        <div class="lbody" id="dBody"></div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script src="supabase.min.js"></script>
+<script src="core.js"></script>
+<script>
+initTheme();
+const $ = id => document.getElementById(id);
+
+/* Вопросы отчёта. Ключи проверяет база (crm.visit_report) — менять вместе. */
+const Q_TALKED   = { dealer:'Дилер', owner:'Владелец', buyer:'Закупщик', master:'Мастер', nobody:'Никого не застал', other:'Другое' };
+const Q_WHY      = { price:'Цена', no_stock:'Нет товара', competitor:'Берёт у других', little_work:'Мало работы', debt:'Долг', normal:'Берёт нормально', other:'Другое' };
+const Q_INTEREST = { blum:'Blum', gtv:'GTV', starax:'Starax', agt:'AGT', egger:'Эггер', countertop:'Столешница', other:'Другое' };
+const Q_OUTCOME  = { ordered:'Заказал', promised:'Обещал заказать', thinking:'Думает', refused:'Отказ', other:'Другое' };
+const WD = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'];
+
+let ACC = { write:false, plan:false, view_all:false, managers:[] };
+let TAB = 'plan', ROWS = [], SEQ = 0, DSEQ = 0, CUR = null, CARD = { planned:[], done:[] };
+
+const canWrite = () => ACC.write && !IS_PREVIEW;
+const canPlan = () => ACC.plan && !IS_PREVIEW;
+const today = () => tzYmd();
+function dayLabel(d){
+  const t = today();
+  const s = WD[new Date(d + 'T00:00:00Z').getUTCDay()] + ' ' + fmtDateOnly(d);
+  return d === t ? 'Сегодня, ' + s : d === tzShift(t, 1) ? 'Завтра, ' + s : s;
+}
+const isLate = r => r.status === 'planned' && r.plan_day < today();
+function answers(dict, keys, other){
+  return (keys || []).slice().sort((a, b) => Object.keys(dict).indexOf(a) - Object.keys(dict).indexOf(b))
+    .map(k => k === 'other' ? (other || 'Другое') : (dict[k] || k)).join(', ');
+}
+function outcomeText(v){
+  if((v.talked || []).includes('nobody')) return 'Никого не застал';
+  return v.outcome ? answers(Q_OUTCOME, [v.outcome], v.outcome_other) : '—';
+}
+
+(async () => {
+  if(!await requireAuth()) return;
+  const { data, error } = await sb.rpc('visits_access');
+  if(error || !data || !(data.write || data.view_all)){ location.replace('index.html'); return; }
+  ACC = data;
+  const addLabel = canPlan() ? 'В план' : canWrite() ? 'Визит' : '';
+  await renderShell({ title:'Визиты', tab:'visits',
+    actions: addLabel ? '<button class="ib" id="add" aria-label="' + addLabel + '">' + icon('plus') + '</button>' : '' });
+  if(addLabel){
+    const add = () => canPlan() ? openPlan(null) : openPick();
+    $('add').onclick = add;
+    $('addPc').hidden = false;
+    $('addPc').textContent = addLabel;
+    $('addPc').onclick = add;
+  }
+  $('dBack').innerHTML = icon('arrowLeft');
+  $('dBack').onclick = () => history.state && history.state.client ? history.back() : closeCard();
+
+  if(ACC.view_all){
+    $('barEmp').hidden = false;
+    $('fEmp').innerHTML = '<option value="">Все менеджеры</option>' + ACC.managers.map(m =>
+      '<option value="' + esc(m.id) + '">' + esc(m.name) + '</option>').join('');
+    $('fEmp').onchange = load;
+  }
+  setPeriod('30');
+  $('fPer').querySelectorAll('[data-p]').forEach(b => b.onclick = () => { setPeriod(b.dataset.p); load(); });
+  $('fFrom').onchange = $('fTo').onchange = () => { paintPeriod(null); load(); };
+  $('fQ').oninput = paintList;
+  $('tabs').querySelectorAll('[data-t]').forEach(b => b.onclick = () => setTab(b.dataset.t));
+  addEventListener('popstate', e => e.state && e.state.client ? openCard(e.state.client, false) : closeCard());
+
+  await load();
+  const code = new URLSearchParams(location.search).get('client');
+  if(code) openCard({ code }, false);
+})();
+
+function paintPeriod(p){ $('fPer').querySelectorAll('[data-p]').forEach(b => b.classList.toggle('on', b.dataset.p === p)); }
+function setPeriod(p){
+  $('fFrom').value = p ? tzShift(today(), 1 - Number(p)) : '';
+  $('fTo').value = p ? today() : '';
+  paintPeriod(p);
+}
+function setTab(t){
+  TAB = t;
+  $('tabs').querySelectorAll('[data-t]').forEach(b => b.classList.toggle('on', b.dataset.t === t));
+  $('barDates').hidden = t !== 'done';
+  $('barQ').hidden = t !== 'clients';
+  load();
+}
+
+/* ---------- Список слева ---------- */
+async function load(){
+  const my = ++SEQ, emp = ACC.view_all && $('fEmp').value ? $('fEmp').value : null;
+  $('list').innerHTML = '<div class="loading">Загрузка…</div>';
+  const { data, error } = TAB === 'clients'
+    ? await sb.rpc('visit_clients', { p_employee: emp })
+    : await sb.rpc('visits_list', TAB === 'plan' ? { p_status:'planned', p_employee: emp }
+        : { p_status:'done', p_employee: emp, p_from: $('fFrom').value || null, p_to: $('fTo').value || null });
+  if(my !== SEQ) return;
+  if(error){ ROWS = []; $('list').innerHTML = '<div class="empty">' + esc(errText(error)) + '</div>'; return; }
+  ROWS = data || [];
+  paintList();
+}
+function rowHTML(i, title, when, late, sub){
+  return '<button class="row" data-i="' + i + '"><div class="rb"><div class="l1"><span class="t">' + esc(title) + '</span>' +
+    '<span class="when' + (late ? ' late' : '') + '">' + esc(when) + '</span></div>' +
+    '<div class="l2">' + esc(sub) + '</div></div></button>';
+}
+function paintList(){
+  let html = '';
+  if(TAB === 'plan'){
+    const rows = ROWS.map((r, i) => ({ r, i })).sort((a, b) =>
+      a.r.plan_day.localeCompare(b.r.plan_day) || a.r.client_name.localeCompare(b.r.client_name, 'ru'));
+    const late = rows.filter(x => isLate(x.r));
+    const row = x => rowHTML(x.i, x.r.client_name, isLate(x.r) ? fmtDateOnly(x.r.plan_day) : '', isLate(x.r),
+      [ACC.view_all ? x.r.employee_name : '', x.r.source === 'next' ? 'по прошлому отчёту' : '', x.r.folder].filter(Boolean).join(' · '));
+    if(late.length) html += '<div class="sec earl">Просрочено: ' + late.length + '</div>' + late.map(row).join('');
+    let day = '';
+    rows.filter(x => !isLate(x.r)).forEach(x => {
+      if(x.r.plan_day !== day){ day = x.r.plan_day; html += '<div class="sec">' + esc(dayLabel(day)) + '</div>'; }
+      html += row(x);
+    });
+    if(!rows.length) html = '<div class="empty">' + (canPlan() ? 'План пуст. Нажмите «В план», чтобы поставить визит.'
+      : canWrite() ? 'В плане пока никого нет. Визит вне плана можно записать кнопкой «Визит».' : 'План пока пуст') + '</div>';
+  }else if(TAB === 'done'){
+    html = ROWS.map((r, i) => rowHTML(i, r.client_name, fmtDateOnly(r.visit_day), false,
+      [outcomeText(r), r.source === 'self' ? 'вне плана' : '', ACC.view_all ? r.employee_name : ''].filter(Boolean).join(' · '))).join('') ||
+      '<div class="empty">За этот период визитов нет</div>';
+    if(ROWS.length >= 500) html += '<div class="hint pad">Показаны последние 500. Сузьте даты, чтобы увидеть остальные.</div>';
+  }else{
+    const q = $('fQ').value.trim().toLowerCase();
+    html = ROWS.map((r, i) => ({ r, i })).filter(x => !q || x.r.client_name.toLowerCase().includes(q)).map(x =>
+      rowHTML(x.i, x.r.client_name, x.r.last_day ? fmtDateOnly(x.r.last_day) : 'ещё не были', false,
+        [x.r.visits ? x.r.visits + ' ' + plural(x.r.visits, 'визит', 'визита', 'визитов') : '',
+         x.r.next_day ? 'в плане ' + fmtDateOnly(x.r.next_day) : '', x.r.folder].filter(Boolean).join(' · '))).join('') ||
+      '<div class="empty">' + (q ? 'В этом списке такого клиента нет' : 'Здесь появятся клиенты из плана и те, у кого уже были') + '</div>';
+  }
+  $('list').innerHTML = html;
+  $('list').querySelectorAll('[data-i]').forEach(b => b.onclick = () => {
+    const r = ROWS[Number(b.dataset.i)];
+    openCard({ code: r.client_code, name: r.client_name, folder: r.folder });
+  });
+}
+
+/* ---------- Карточка клиента: план и вся история ---------- */
+function closeCard(){
+  CUR = null; DSEQ++;
+  $('detail').hidden = true;
+  $('dPlaceholder').hidden = false;
+  if(location.search) history.replaceState(null, '', 'visits.html');
+}
+async function openCard(c, push){
+  const same = CUR && CUR.code === c.code;
+  CUR = same ? Object.assign(CUR, c) : c;
+  const my = ++DSEQ;
+  $('dPlaceholder').hidden = true;
+  $('detail').hidden = false;
+  if(push !== false && !same){
+    const st = { client:{ code:c.code, name:c.name, folder:c.folder } }, url = 'visits.html?client=' + encodeURIComponent(c.code);
+    if(history.state && history.state.client) history.replaceState(st, '', url); else history.pushState(st, '', url);
+  }
+  $('dHeadTitle').textContent = c.name || 'Клиент';
+  if(!same) $('dBody').innerHTML = '<div class="loading">Загрузка…</div>';
+  const [p, d] = await Promise.all([
+    sb.rpc('visits_list', { p_status:'planned', p_client: c.code }),
+    sb.rpc('visits_list', { p_status:'done', p_client: c.code })
+  ]);
+  if(my !== DSEQ) return;
+  const err = p.error || d.error;
+  if(err){ $('dBody').innerHTML = '<div class="empty">' + esc(errText(err)) + '</div>'; return; }
+  CARD = { planned: (p.data || []).slice().reverse(), done: d.data || [] };
+  const any = CARD.done[0] || CARD.planned[0];
+  if(any){ CUR.name = any.client_name; CUR.folder = any.folder; }
+  if(!any && !CUR.name){ $('dBody').innerHTML = '<div class="empty">Записей по этому клиенту нет или они вам не видны</div>'; return; }
+  paintCard();
+}
+function paintCard(){
+  const mineDue = CARD.planned.some(r => r.employee_id === ME.id && r.plan_day <= today());
+  $('dHeadTitle').textContent = CUR.name;
+  const kv = (k, v) => v ? '<dt>' + k + '</dt><dd>' + esc(v) + '</dd>' : '';
+  $('dBody').innerHTML =
+    '<div class="dhead"><h2>' + esc(CUR.name) + '</h2><div class="stat-line">' +
+      esc([CUR.folder, CARD.done.length + ' ' + plural(CARD.done.length, 'визит', 'визита', 'визитов')].filter(Boolean).join(' · ')) + '</div></div>' +
+    '<div class="callrow">' +
+      (canWrite() && !mineDue ? '<button class="btn" id="cNew">' +
+        (CARD.planned.some(r => r.employee_id === ME.id) ? 'Визит вне плана' : 'Записать визит') + '</button>' : '') +
+      (canPlan() ? '<button class="btn" id="cPlan">В план</button>' : '') + '</div>' +
+    (CARD.planned.length ? '<div class="sec">В плане</div>' + CARD.planned.map(r =>
+      '<div class="panel"><div class="l1"><span class="t">' + esc(dayLabel(r.plan_day)) + '</span>' +
+        (isLate(r) ? '<span class="tag-late">просрочен</span>' : '') + '</div>' +
+      '<div class="hint">Едет: ' + esc(r.employee_name) + ' · ' +
+        (r.source === 'next' ? 'дата из отчёта' : 'поставил план: ' + esc(r.planned_by_name || '—')) + '</div>' +
+      ((canWrite() && r.employee_id === ME.id) || canPlan() ? '<div class="btn-row" style="margin-top:10px">' +
+        (canWrite() && r.employee_id === ME.id ? '<button class="btn sm" data-rep="' + r.id + '">Записать визит</button>' : '') +
+        (canPlan() ? '<button class="btn sm ghost" data-move="' + r.id + '">Перенести</button>' +
+                     '<button class="btn sm ghost" data-del="' + r.id + '">Убрать</button>' : '') + '</div>' : '') +
+      '</div>').join('') : '') +
+    '<div class="sec">История</div>' +
+    (CARD.done.map(v => {
+      const nobody = (v.talked || []).includes('nobody');
+      return '<div class="panel"><div class="l1"><span class="t">' + esc(fmtDateOnly(v.visit_day)) + '</span>' +
+          (v.source === 'self' ? '<span class="tag-off">вне плана</span>' : '') + '</div>' +
+        '<dl class="kv" style="padding:10px 0 0;margin:0">' +
+          kv('С кем говорил', answers(Q_TALKED, v.talked, v.talked_other)) +
+          (nobody ? '' : kv('Почему берёт мало', answers(Q_WHY, v.why, v.why_other)) +
+            kv('Что интересует', answers(Q_INTEREST, v.interest, v.interest_other)) +
+            kv('Чем закончилось', outcomeText(v))) +
+          kv('Ехать снова', v.next_day ? fmtDateOnly(v.next_day) : 'не нужно') +
+        '</dl>' + (v.comment ? '<div class="text-block" style="margin-top:10px">' + esc(v.comment) + '</div>' : '') +
+        '<div class="hint">Записал: ' + esc(v.employee_name) + ', ' + esc(fmtDateTime(v.reported_at)) + '</div>' +
+        (canWrite() && v.can_fix ? '<div class="btn-row" style="margin-top:10px"><button class="btn sm ghost" data-fix="' + v.id + '">Исправить</button></div>' : '') +
+      '</div>';
+    }).join('') || '<div class="empty">Визитов ещё не было</div>');
+
+  const by = (list, id) => list.find(r => String(r.id) === String(id));
+  const on = (a, f) => $('dBody').querySelectorAll('[data-' + a + ']').forEach(b => b.onclick = () => f(b.dataset[a]));
+  if($('cNew')) $('cNew').onclick = () => openReport(CUR, null);
+  if($('cPlan')) $('cPlan').onclick = () => openPlan(CUR);
+  on('rep', id => openReport(CUR, by(CARD.planned, id)));
+  on('fix', id => openReport(CUR, by(CARD.done, id)));
+  on('move', id => openMove(by(CARD.planned, id)));
+  on('del', id => {
+    const r = by(CARD.planned, id);
+    confirmBox('Убрать из плана?', r.client_name + ', ' + dayLabel(r.plan_day) + '. История визитов останется.', 'Убрать', async () => {
+      const { error } = await sb.rpc('visit_plan_remove', { p_id: r.id });
+      if(error){ const t = errText(error); if(t) toast(t); } else toast('Убрано из плана');
+      refresh();
+    });
+  });
+}
+function refresh(){ load(); if(CUR) openCard(CUR, false); }
+
+/* ---------- Выбор клиента: поиск от 3 букв, в базе те же ограничения ---------- */
+function wireClientPick(onPick, own){
+  let timer = null, seq = 0;
+  const q = $('vcQ'), box = $('vcList');
+  const show = (rows, note) => {
+    box.innerHTML = rows.map((c, i) => '<button type="button" class="row" data-c="' + i + '"><div class="rb"><div class="l1"><span class="t">' +
+      esc(c.name) + '</span></div><div class="l2">' + esc((c.folder ? c.folder + ' · ' : '') + 'код ' + c.code) + '</div></div></button>').join('') +
+      (note ? '<div class="hint">' + esc(note) + '</div>' : '');
+    box.querySelectorAll('[data-c]').forEach(b => b.onclick = () => onPick(rows[Number(b.dataset.c)]));
+  };
+  const idle = () => show(own || [], own && own.length ? 'Это ваши клиенты. Остальных ищите по имени, от 3 букв.' : 'Наберите минимум 3 буквы имени');
+  const run = async () => {
+    const my = ++seq, v = q.value.trim();
+    if(v.length < 3) return idle();
+    const { data, error } = await sb.rpc('visit_client_search', { q: v });
+    if(my !== seq || !$('vcList')) return;
+    if(error) return show([], errText(error));
+    show(data || [], !(data || []).length ? 'Никого не нашли' : data.length >= 20 ? 'Показаны первые 20. Уточните имя.' : '');
+  };
+  q.oninput = () => { clearTimeout(timer); timer = setTimeout(run, 400); };
+  idle();
+  q.focus();
+}
+const PICK_HTML = '<div class="f-search">' + icon('search') + '<input id="vcQ" type="search" placeholder="Имя клиента" autocomplete="off"></div>' +
+  '<div class="rows" id="vcList" style="margin-top:8px"></div>';
+
+/* визит вне плана: сначала клиент, потом отчёт */
+async function openPick(){
+  const { data } = await sb.rpc('visit_clients', { p_employee: ME.id });
+  modalOpen({ title:'К кому ездили?', bodyHTML: PICK_HTML });
+  wireClientPick(c => { modalClose(); openReport(c, null); },
+    (data || []).map(c => ({ code: c.client_code, name: c.client_name, folder: c.folder })));
+}
+
+/* ---------- План ---------- */
+function openPlan(client){
+  let pick = client && client.code ? client : null;
+  const fixed = !!pick;
+  modalOpen({
+    title:'Поставить визит в план',
+    bodyHTML:
+      '<div class="field"><label class="field-label" for="pEmp">Кто едет <span class="req">*</span></label><select id="pEmp">' +
+        (ACC.managers.length > 1 ? '<option value="">Выберите менеджера</option>' : '') + ACC.managers.map(m =>
+          '<option value="' + esc(m.id) + '"' + ($('fEmp').value === m.id ? ' selected' : '') + '>' + esc(m.name) + '</option>').join('') + '</select></div>' +
+      '<div class="field"><label class="field-label" for="pDay">День <span class="req">*</span></label>' +
+        '<input id="pDay" type="date" min="' + today() + '"></div>' +
+      '<div class="field"><label class="field-label">Клиент <span class="req">*</span></label><div id="pCli"></div></div>',
+    saveLabel:'Поставить в план',
+    onSave: async () => {
+      if(!$('pEmp').value) return modalMsg('Выберите, кто едет');
+      if(!$('pDay').value) return modalMsg('Выберите день');
+      if(!pick) return modalMsg('Выберите клиента');
+      modalBusy(true, 'Сохраняем…');
+      const { error } = await sb.rpc('visit_plan_add', { p_employee: $('pEmp').value, p_client: pick.code, p_day: $('pDay').value });
+      if(!$('pEmp')) return refresh();
+      modalBusy(false, 'Поставить в план');
+      if(error) return modalMsg(errText(error));
+      const done = pick.name + ' — ' + dayLabel($('pDay').value);
+      refresh();
+      if(fixed){ modalClose(); return toast('Поставлено в план'); }
+      // план на месяц набивают подряд: менеджер и день остаются, меняем только клиента
+      pick = null; paint();
+      modalMsg('Добавлено: ' + done + '. Можно выбрать следующего.', true);
+    }
+  });
+  const paint = () => {
+    if(pick){
+      $('pCli').innerHTML = '<div class="l1"><span class="t">' + esc(pick.name) + '</span>' +
+        (fixed ? '' : '<button type="button" class="btn sm ghost" id="pCh">Сменить</button>') + '</div><div class="hint">' + esc(pick.folder || '') + '</div>';
+      if($('pCh')) $('pCh').onclick = () => { pick = null; paint(); };
+    }else{
+      $('pCli').innerHTML = PICK_HTML;
+      wireClientPick(c => { pick = c; modalMsg(''); paint(); }, null);
+    }
+  };
+  paint();
+}
+function openMove(r){
+  modalOpen({
+    title:'Перенести визит', sheet:true,
+    bodyHTML:'<div class="hint" style="margin:0 0 12px">' + esc(r.client_name + ' · сейчас ' + dayLabel(r.plan_day)) + '</div>' +
+      '<div class="field"><label class="field-label" for="mDay">Новый день</label><input id="mDay" type="date" min="' + today() + '"></div>',
+    saveLabel:'Перенести',
+    onSave: async () => {
+      if(!$('mDay').value) return modalMsg('Выберите день');
+      modalBusy(true, 'Сохраняем…');
+      const { error } = await sb.rpc('visit_plan_move', { p_id: r.id, p_day: $('mDay').value });
+      modalBusy(false, 'Перенести');
+      if(error) return modalMsg(errText(error));
+      modalClose(); toast('Визит перенесён'); refresh();
+    }
+  });
+}
+
+/* ---------- Отчёт: v — визит из плана или свой отчёт на исправление, null — вне плана ---------- */
+function openReport(c, v){
+  const fix = !!(v && v.status === 'done');
+  const S = {
+    talked: new Set(fix ? v.talked : []), why: new Set(fix ? v.why : []),
+    interest: new Set(fix ? v.interest : []), outcome: new Set(fix && v.outcome ? [v.outcome] : [])
+  };
+  let noNext = fix && !v.next_day;
+  let id = v ? v.id : null, unsure = false;   // unsure: связь оборвалась, отчёт мог уже записаться
+  const group = (key, title, dict, req) =>
+    '<div class="field" data-g="' + key + '"><label class="field-label">' + title + (req ? ' <span class="req">*</span>' : '') + '</label>' +
+      '<div class="chips-plain">' + Object.keys(dict).map(k =>
+        '<button type="button" class="chip" data-k="' + k + '">' + esc(dict[k]) + '</button>').join('') + '</div>' +
+      '<input data-o maxlength="300" placeholder="Напишите, что именно" autocomplete="off" value="' + esc(fix ? v[key + '_other'] || '' : '') + '" hidden></div>';
+  const save = fix ? 'Сохранить исправления' : 'Сохранить отчёт';
+  modalOpen({
+    title:(fix ? 'Исправить отчёт: ' : 'Отчёт: ') + c.name,
+    bodyHTML:
+      '<div class="field"><label class="field-label" for="rDay">День визита</label>' +
+        '<input id="rDay" type="date" min="' + tzShift(today(), -7) + '" max="' + today() + '" value="' + esc(fix ? v.visit_day : today()) + '"></div>' +
+      group('talked', 'С кем говорил?', Q_TALKED, true) +
+      '<div id="rRest">' + group('why', 'Почему берёт мало?', Q_WHY, true) +
+        group('interest', 'Что интересует?', Q_INTEREST, false) +
+        group('outcome', 'Чем закончилось?', Q_OUTCOME, true) + '</div>' +
+      '<div class="field"><label class="field-label" for="rNext">Когда ехать снова? <span class="req">*</span></label>' +
+        '<div class="chips-plain" id="rNx">' + [[7, 'Через неделю'], [14, 'Через 2 недели'], [30, 'Через месяц']].map(x =>
+          '<button type="button" class="chip" data-n="' + x[0] + '">' + x[1] + '</button>').join('') +
+          '<button type="button" class="chip" data-n="no">Не нужно</button></div>' +
+        '<input id="rNext" type="date" value="' + esc(fix && v.next_day || '') + '"></div>' +
+      '<div class="field"><label class="field-label" for="rCmt">Комментарий</label>' +
+        '<textarea id="rCmt" rows="4" maxlength="4000" placeholder="Что важно запомнить об этом клиенте">' + esc(fix && v.comment || '') + '</textarea></div>',
+    saveLabel: save,
+    onSave: async () => {
+      const nobody = S.talked.has('nobody');
+      if(!S.talked.size) return modalMsg('Отметьте, с кем говорили');
+      if(!nobody && !S.why.size) return modalMsg('Отметьте, почему берёт мало');
+      if(!nobody && !S.outcome.size) return modalMsg('Отметьте, чем закончилось');
+      const other = {};
+      for(const g of document.querySelectorAll('#crmModal [data-g]')){
+        const k = g.dataset.g;
+        other[k] = g.querySelector('[data-o]').value.trim();
+        if(S[k].has('other') && !other[k] && !(nobody && k !== 'talked')) return modalMsg('Вы выбрали «Другое» — напишите, что именно');
+      }
+      if(!noNext && !$('rNext').value) return modalMsg('Выберите, когда ехать снова, или нажмите «Не нужно»');
+      modalBusy(true, 'Сохраняем…');
+      if(unsure && !id){
+        // повтор после обрыва: если визит вне плана уже записан, дополняем его, а не заводим второй
+        const day = $('rDay').value, was = await sb.rpc('visits_list', { p_status:'done', p_client: c.code, p_employee: ME.id, p_from: day, p_to: day });
+        if(was.error){ modalBusy(false, save); return modalMsg(errText(was.error)); }
+        const hit = (was.data || []).find(x => x.can_fix);
+        if(hit) id = hit.id;
+      }
+      const { error } = await sb.rpc('visit_report', {
+        p_id: id, p_client: c.code, p_day: $('rDay').value || null,
+        p_data: {
+          talked:[...S.talked], talked_other: other.talked, why:[...S.why], why_other: other.why,
+          interest:[...S.interest], interest_other: other.interest, outcome:[...S.outcome][0] || '', outcome_other: other.outcome,
+          comment: $('rCmt').value, next_day: noNext ? '' : $('rNext').value
+        }
+      });
+      modalBusy(false, save);
+      if(error){
+        unsure = unsure || !error.code;      // у отказа базы есть код, у обрыва связи — нет
+        return modalMsg(errText(error));
+      }
+      modalClose();
+      toast(fix ? 'Отчёт исправлен' : 'Визит записан');
+      CUR = CUR && CUR.code === c.code ? CUR : null;
+      load();
+      openCard({ code:c.code, name:c.name, folder:c.folder });
+    }
+  });
+  // случайное касание мимо окна не должно стирать заполненный отчёт
+  $('crmModal').onclick = null;
+
+  const paint = () => {
+    document.querySelectorAll('#crmModal [data-g]').forEach(g => {
+      const set = S[g.dataset.g];
+      g.querySelectorAll('[data-k]').forEach(b => b.classList.toggle('on', set.has(b.dataset.k)));
+      g.querySelector('[data-o]').hidden = !set.has('other');
+    });
+    $('rRest').hidden = S.talked.has('nobody');
+    const d = $('rNext').value;
+    const low = tzShift($('rDay').value || today(), 1);
+    $('rNext').min = low > today() ? low : today();
+    $('rNx').querySelectorAll('[data-n]').forEach(b => b.classList.toggle('on',
+      b.dataset.n === 'no' ? noNext : !noNext && d === tzShift(today(), Number(b.dataset.n))));
+  };
+  document.querySelectorAll('#crmModal [data-g]').forEach(g => {
+    const key = g.dataset.g, set = S[key];
+    g.querySelectorAll('[data-k]').forEach(b => b.onclick = () => {
+      const k = b.dataset.k, had = set.has(k);
+      if(key === 'outcome' || k === 'nobody') set.clear();
+      if(key === 'talked' && k !== 'nobody') set.delete('nobody');
+      if(had) set.delete(k); else set.add(k);
+      modalMsg('');
+      paint();
+      if(k === 'other' && !had) g.querySelector('[data-o]').focus();
+    });
+  });
+  $('rNx').querySelectorAll('[data-n]').forEach(b => b.onclick = () => {
+    noNext = b.dataset.n === 'no';
+    $('rNext').value = noNext ? '' : tzShift(today(), Number(b.dataset.n));
+    paint();
+  });
+  $('rNext').onchange = () => { noNext = false; paint(); };
+  $('rDay').onchange = paint;
+  paint();
+}
+</script>
+</body>
+</html>

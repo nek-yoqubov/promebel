@@ -147,7 +147,8 @@ const AUDIT_TABLE_RU = {
   raffle_assign:'Розыгрыш: закрепления', raffle_calls:'Розыгрыш: звонки',
   callout_assign:'Обзвон: закрепления', callout_calls:'Обзвон: звонки',
   org_units:'Оргструктура: звенья', org_people:'Оргструктура: сотрудники',
-  boards:'Доски', board_problems:'Доска: проблемы', board_solutions:'Доска: решения'
+  boards:'Доски', board_problems:'Доска: проблемы', board_solutions:'Доска: решения',
+  visits:'Визиты'
 };
 function optionsFrom(dict, sel){
   return Object.keys(dict).map(k =>
@@ -612,6 +613,7 @@ const SECTIONS = [
     roles:['sales','head','regional','brand','admin','director','auditor','hr'] },
   { key:'purchases', group:'work',  label:'Закупки',        href:'purchases.html',        icon:'box', purchases:true },
   { key:'clients', group:'sales',   label:'Клиенты',        href:'clients.html',          icon:'users', clientsAccess:true },
+  { key:'visits',  group:'sales',   label:'Визиты',         href:'visits.html',           icon:'idcard', visitsAccess:true },
   { key:'callout', group:'sales',   label:'Обзвон клиентов', href:'callout.html',         icon:'phone',
     roles:['sales','head','regional','brand','callcenter','admin','director','auditor'], campaign:'oct26' },
   { key:'callout_agt', group:'sales', label:'Обзвон AGT',    href:'callout.html?c=agt',    icon:'phone',
@@ -663,18 +665,19 @@ async function loadCallouts(){
   try{ sessionStorage.setItem(key, JSON.stringify({ uid: ME.id, at: Date.now(), list: CALLOUTS })); }catch(e){}
 }
 /* Закупки: кто оставляет заявки и кто видит все — решает база (crm.purchase_access). Держим 10 минут. */
-let CLIENTS_OK = false, MAP_OK = false, AI_OK = false;
+let CLIENTS_OK = false, MAP_OK = false, AI_OK = false, VISITS_OK = false;
 async function loadClientsAccess(){
   if(!ME) return;
-  const key = 'crm_cli3';
+  const key = 'crm_cli4';
   try{
     const c = JSON.parse(sessionStorage.getItem(key) || 'null');
-    if(c && c.uid === ME.id && Date.now() - c.at < 600000){ CLIENTS_OK = c.v; MAP_OK = c.m; AI_OK = c.ai; return; }
+    if(c && c.uid === ME.id && Date.now() - c.at < 600000){ CLIENTS_OK = c.v; MAP_OK = c.m; AI_OK = c.ai; VISITS_OK = c.vs; return; }
   }catch(e){}
-  const [a, b, d] = await Promise.all([sb.rpc('clients_access'), sb.rpc('map_access'), sb.rpc('ai_chat_access')]);
+  const [a, b, d, v] = await Promise.all([sb.rpc('clients_access'), sb.rpc('map_access'), sb.rpc('ai_chat_access'), sb.rpc('visits_access')]);
   if(a.error || b.error) return;
   CLIENTS_OK = !!a.data; MAP_OK = !!b.data; AI_OK = !d.error && !!d.data;
-  try{ sessionStorage.setItem(key, JSON.stringify({ uid: ME.id, at: Date.now(), v: CLIENTS_OK, m: MAP_OK, ai: AI_OK })); }catch(e){}
+  VISITS_OK = !v.error && !!v.data && !!(v.data.write || v.data.view_all);
+  try{ sessionStorage.setItem(key, JSON.stringify({ uid: ME.id, at: Date.now(), v: CLIENTS_OK, m: MAP_OK, ai: AI_OK, vs: VISITS_OK })); }catch(e){}
 }
 let PURCH = null;
 async function loadPurchaseAccess(){
@@ -698,6 +701,7 @@ function canSee(s){
   if(s.clientsAccess) return CLIENTS_OK;
   if(s.mapAccess) return MAP_OK;
   if(s.aiAccess) return AI_OK;
+  if(s.visitsAccess) return VISITS_OK;
   // обзвон временный: после даты окончания и тем, у кого нет клиентов, пункт не нужен
   if(s.campaign && CALLOUTS && !CALLOUTS.includes(s.campaign)) return false;
   if(s.roles && !s.roles.includes(ME.role)) return s.orBoss ? hasTeam() : false;
